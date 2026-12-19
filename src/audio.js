@@ -63,6 +63,7 @@ export function createAudio() {
   }
   const sounds = {
     snap: () => { burst(500, 0.12, 0.6); tone(170, 0, 0.12, 0.12, 'sawtooth'); },
+    handoff: () => burst(420, 0.1, 0.5),
     throw: () => burst(1600, 0.3, 0.25, 'bandpass'),
     leap: () => burst(900, 0.12, 0.2, 'bandpass'),
     juke: () => burst(2200, 0.12, 0.2, 'bandpass'),

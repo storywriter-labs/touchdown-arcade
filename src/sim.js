@@ -6,6 +6,10 @@ export const FIELD = { W: 53.3, GOAL: 100, BACK: 110 };
 export const PLAYS_PER_GAME = 10;
 export const POINTS = { catch: 10, contested: 10, perYard: 1, touchdown: 50 };
 
+// Running back plays. There is no catch, so yards count double.
+export const RUN_POINTS = { perYard: 2, broken: 10, longRun: 10, touchdown: 50 };
+export const LONG_RUN = 10;
+
 const WR_SPEED = 8.6;
 const WR_ACCEL = 30;
 const BALL_SPEED = 23;
@@ -15,14 +19,18 @@ const LEAP_COOLDOWN = 0.5;
 const REACH = 1.4;
 const LEAP_REACH = 2.5;
 const CB_REACH = 1.2;
+const ROOM = 1.2; // how close a blocker may get to his own runner
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function createGame(rng = Math.random) {
+// mode: 'wr' (wide receiver) or 'rb' (running back).
+// Either way, g.wr is the player you control.
+export function createGame(rng = Math.random, mode = 'wr') {
   const g = {
     rng,
-    phase: 'title', // title, presnap, route, air, run, dead, gameover
+    mode,
+    phase: 'title', // title, presnap, route, air, handoff, run, dead, gameover
     events: [],
   };
   resetGame(g);
@@ -35,6 +43,7 @@ export function resetGame(g) {
   g.score = 0;
   g.catches = 0;
   g.touchdowns = 0;
+  g.broken = 0;
   g.streak = 0;
   g.yards = 0;
   g.log = [];
@@ -65,7 +74,40 @@ export function nextPlay(g) {
   g.result = null;
   g.tackler = null;
   g.contested = false;
+  g.brokenNow = 0;
+  g.defs = [g.cb, g.fs];
+  g.blockers = [];
+  if (g.mode === 'rb') setUpRun(g, side);
   g.phase = 'presnap';
+}
+
+// Five linemen and a receiver block for the runner. Each one picks a defender,
+// holds him for a while and shoves him away from the hole.
+function setUpRun(g, side) {
+  const mid = FIELD.W / 2;
+  const { los, level, rng } = g;
+  const man = (id, x, y, speed, read) => ({ id, x, y, vx: 0, vy: 0, stun: 0, leap: 0, speed, read, eng: false });
+  g.wr.x = mid;
+  g.wr.y = los - 7.5;
+  g.qb.y = los - 4.2;
+  g.ball.y = g.qb.y;
+  g.hole = mid + [-4.4, -1.9, 0, 1.9, 4.4][Math.floor(rng() * 5)];
+  const line = [-2.85, -0.95, 0.95, 2.85].map((dx, i) => man(`dl${i}`, mid + dx, los + 0.8, 6.2 + level * 0.4, 0));
+  const backers = [-3.4, 3.4].map((dx, i) => man(`lb${i}`, mid + dx, los + 4.8, 7.4 + level * 0.4, 0.5 - level * 0.2));
+  g.cb = man('cb', mid + side * 14.5, los + 5, 8.5 + level * 0.3, 0.7);
+  g.fs = man('fs', mid - side * 3, Math.min(los + 15, FIELD.BACK - 3), 7.9 + level * 0.4, 0.6 - level * 0.2);
+  g.defs = [...line, ...backers, g.cb, g.fs];
+  // The center climbs to the linebacker nearest the hole.
+  const climb = Math.abs(g.hole - backers[0].x) < Math.abs(g.hole - backers[1].x) ? 4 : 5;
+  const block = (x, y, target, min, extra) => ({ x, y, vx: 0, vy: 0, target, on: false, done: false, hold: min + rng() * extra - level * 0.5 });
+  g.blockers = [
+    block(mid - 3.2, los - 0.8, 0, 1.6, 1.8),
+    block(mid - 1.6, los - 0.8, 1, 1.6, 1.8),
+    block(mid, los - 0.8, climb, 0.9, 1.4),
+    block(mid + 1.6, los - 0.8, 2, 1.6, 1.8),
+    block(mid + 3.2, los - 0.8, 3, 1.6, 1.8),
+    block(mid + side * 14.5, los - 0.8, 6, 1.0, 1.8),
+  ];
 }
 
 // How open the receiver is, in yards.
@@ -115,7 +157,25 @@ function throwBall(g) {
   g.events.push('throw');
 }
 
+function finishRun(g, kind, text) {
+  const gained = Math.round(Math.min(g.wr.y, FIELD.GOAL) - g.los);
+  let points = Math.max(0, gained) * RUN_POINTS.perYard + g.brokenNow * RUN_POINTS.broken;
+  if (gained >= LONG_RUN) points += RUN_POINTS.longRun;
+  if (kind === 'touchdown') {
+    points += RUN_POINTS.touchdown;
+    g.touchdowns += 1;
+  }
+  g.yards += gained;
+  g.score += points;
+  g.result = { kind, text, points, gained, broken: g.brokenNow };
+  g.log.push(kind);
+  g.deadT = 0;
+  g.phase = 'dead';
+  g.events.push(kind);
+}
+
 function finish(g, kind, text) {
+  if (g.mode === 'rb') return finishRun(g, kind, text);
   const caught = g.caughtAt != null;
   let points = 0;
   let gained = 0;
@@ -187,7 +247,7 @@ export function step(g, input, dt) {
   }
   if (g.phase === 'presnap') {
     if (input.action) {
-      g.phase = 'route';
+      g.phase = g.mode === 'rb' ? 'handoff' : 'route';
       g.events.push('snap');
     }
     return;
@@ -195,7 +255,7 @@ export function step(g, input, dt) {
 
   g.t += dt;
   for (const k of ['leap', 'leapCd', 'juke', 'jukeCd']) wr[k] = Math.max(0, wr[k] - dt);
-  for (const p of [cb, fs]) {
+  for (const p of g.defs) {
     p.stun = Math.max(0, p.stun - dt);
     p.leap = Math.max(0, p.leap - dt);
   }
@@ -203,7 +263,7 @@ export function step(g, input, dt) {
 
   if (g.phase === 'dead') {
     g.deadT += dt;
-    for (const p of [wr, cb, fs]) accelerate(p, 0, 0, 14, dt);
+    for (const p of [wr, ...g.defs, ...g.blockers]) accelerate(p, 0, 0, 14, dt);
     if (ball.held === null) {
       ball.z = Math.max(0.15, ball.z - 6 * dt);
     } else {
@@ -227,6 +287,8 @@ export function step(g, input, dt) {
     wr.x = clamp(wr.x, 0.6, FIELD.W - 0.6);
     wr.y = clamp(wr.y, 0.5, FIELD.BACK - 0.6);
   }
+
+  if (g.mode === 'rb') return stepRush(g, ix, input.action, dt);
 
   // The corner sees the receiver slightly late. Sharp cuts beat him.
   g.hist.push({ t: g.t, x: wr.x, y: wr.y, vx: wr.vx, vy: wr.vy });
@@ -274,32 +336,105 @@ export function step(g, input, dt) {
   if (g.phase === 'run') {
     g.runT += dt;
     carryBall(g);
-    if (input.action && wr.jukeCd <= 0) {
-      wr.juke = 0.35;
-      wr.jukeCd = 1.4;
-      const dir = ix !== 0 ? Math.sign(ix) : wr.x < cb.x ? -1 : 1;
-      wr.vx += dir * 5;
-      g.events.push('juke');
-    }
+    if (input.action) juke(g, ix);
     for (const p of [cb, fs]) {
       const lead = clamp(dist(wr, p) / 10, 0, 1.2);
       const top = p.stun > 0 ? 1.5 : p === cb ? cbTop + 0.2 : 8.2 + g.level * 0.3;
       steer(p, wr.x + wr.vx * lead, wr.y + wr.vy * lead, top, 20, dt);
     }
-    if (wr.y >= FIELD.GOAL && wr.x > 0 && wr.x < FIELD.W) return finish(g, 'touchdown', 'TOUCHDOWN!');
-    if (wr.x <= 0 || wr.x >= FIELD.W) return finish(g, 'catch-out', 'OUT OF BOUNDS');
-    for (const p of [cb, fs]) {
-      if (p.stun > 0) continue;
-      const d = dist(wr, p);
-      if (d < 1.8 && wr.juke > 0) {
-        p.stun = 1.1;
-        g.events.push('broke');
-      } else if (d < 1.0 && g.runT > 0.3) {
-        g.tackler = p === cb ? 'cb' : 'fs';
-        return finish(g, 'tackle', 'TACKLED');
-      }
+    checkTackles(g, () => 1.0);
+  }
+}
+
+function juke(g, ix) {
+  const { wr } = g;
+  if (wr.jukeCd > 0) return;
+  wr.juke = 0.35;
+  wr.jukeCd = 1.4;
+  let near = g.defs[0];
+  for (const d of g.defs) if (dist(wr, d) < dist(wr, near)) near = d;
+  const dir = ix !== 0 ? Math.sign(ix) : wr.x < near.x ? -1 : 1;
+  wr.vx += dir * 5;
+  g.events.push('juke');
+}
+
+// Ends the play on a touchdown, a step out of bounds or a tackle.
+function checkTackles(g, reach) {
+  const { wr } = g;
+  if (wr.y >= FIELD.GOAL && wr.x > 0 && wr.x < FIELD.W) return finish(g, 'touchdown', 'TOUCHDOWN!');
+  if (wr.x <= 0 || wr.x >= FIELD.W) return finish(g, 'catch-out', 'OUT OF BOUNDS');
+  for (const p of g.defs) {
+    if (p.stun > 0) continue;
+    const d = dist(wr, p);
+    if (d < 1.8 && wr.juke > 0 && !p.eng) {
+      p.stun = 1.1;
+      g.broken += 1;
+      g.brokenNow += 1;
+      g.events.push('broke');
+    } else if (d < reach(p) && g.runT > 0.3) {
+      g.tackler = p.id || (p === g.cb ? 'cb' : 'fs');
+      return finish(g, 'tackle', 'TACKLED');
     }
   }
+}
+
+function stepRush(g, ix, action, dt) {
+  const { wr, qb, ball } = g;
+  if (g.phase === 'handoff') {
+    ball.x = qb.x + 0.3;
+    ball.y = qb.y;
+    // Run past the quarterback to take it. If you wait, he tosses it to you.
+    if (dist(wr, qb) < 1.5 || g.t > 1.3) {
+      ball.held = 'wr';
+      g.phase = 'run';
+      g.runT = 0;
+      g.events.push('handoff');
+    }
+  } else {
+    g.runT += dt;
+    carryBall(g);
+    if (action) juke(g, ix);
+  }
+
+  for (const b of g.blockers) {
+    const d = g.defs[b.target];
+    if (!b.done && !b.on && dist(b, d) < 1.7) b.on = d.eng = true;
+    if (b.on) {
+      b.hold -= dt;
+      if (b.hold <= 0) {
+        b.on = d.eng = false;
+        b.done = true;
+      }
+    }
+    if (b.on) {
+      // Stay between him and the runner.
+      const m = dist(wr, d) || 1;
+      steer(b, d.x + ((wr.x - d.x) / m) * 1.15, d.y + ((wr.y - d.y) / m) * 1.15, 6, 22, dt);
+    } else if (!b.done) steer(b, d.x, d.y - 0.5, 8, 26, dt);
+    else steer(b, wr.x, wr.y + 2, 4.5, 12, dt);
+    // Blockers step out of their own runner's way.
+    const m = dist(wr, b);
+    if (m < ROOM) {
+      const ux = m > 1e-6 ? (b.x - wr.x) / m : 1;
+      const uy = m > 1e-6 ? (b.y - wr.y) / m : 0;
+      b.x = wr.x + ux * ROOM;
+      b.y = wr.y + uy * ROOM;
+    }
+  }
+
+  for (const d of g.defs) {
+    if (d.stun > 0) accelerate(d, 0, 0, 14, dt);
+    else if (d.eng) {
+      const away = d.x < g.hole ? -1 : 1;
+      const shove = g.t < 1.6 ? 1.5 : 0.2;
+      accelerate(d, away * shove, 0.5, 14, dt);
+    } else if (g.t < d.read) steer(d, d.x, d.y, 1, 14, dt);
+    else {
+      const lead = clamp(dist(wr, d) / 10, 0, 1.2);
+      steer(d, wr.x + wr.vx * lead, wr.y + wr.vy * lead, d.speed, 18, dt);
+    }
+  }
+  if (g.phase === 'run') checkTackles(g, (d) => (d.eng ? 0.7 : 1.0));
 }
 
 function carryBall(g) {

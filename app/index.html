@@ -39,10 +39,10 @@
   button:hover, button:focus-visible { background: var(--accent); outline: none; }
   button.alt { background: #ffffff22; color: #fff; }
   .row { display: flex; gap: 12px; }
-  #teams button { display: flex; align-items: center; gap: 12px; font-size: 19px; padding: 10px 20px 10px 12px; color: #fff; background: #ffffff1a; border: 3px solid transparent; }
-  #teams button:hover, #teams button:focus-visible { background: #ffffff33; }
-  #teams button[aria-pressed="true"] { border-color: #fff; background: #ffffff2b; }
-  #teams i { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); border: 2px solid #fff; }
+  .pick button { display: flex; align-items: center; gap: 12px; font-size: 18px; padding: 7px 18px 7px 12px; color: #fff; background: #ffffff1a; border: 3px solid transparent; }
+  .pick button:hover, .pick button:focus-visible { background: #ffffff33; }
+  .pick button[aria-pressed="true"] { border-color: #fff; background: #ffffff2b; }
+  .pick i { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); border: 2px solid #fff; }
   #big { font-size: 96px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -59,7 +59,7 @@
     <div id="who"></div>
     <div><small>Score</small><b id="score">0</b></div>
     <div><small>Play</small><b id="play">1/10</b></div>
-    <div><small>Catches</small><b id="catches">0</b></div>
+    <div><small id="statname">Catches</small><b id="stat">0</b></div>
     <div><small>Yards</small><b id="yards">0</b></div>
     <div><small>Best</small><b id="best">0</b></div>
   </div>
@@ -67,12 +67,13 @@
 
 <div id="title" class="screen">
   <h1>TOUCHDOWN<br><em>ARCADE</em></h1>
-  <div class="row" id="teams" role="group" aria-label="Pick your team"></div>
-  <p><span id="matchup"></span> Shake the cornerback, call for the ball and make the catch. You get 10 plays.</p>
+  <div class="row pick" id="teams" role="group" aria-label="Pick your team"></div>
+  <div class="row pick" id="modes" role="group" aria-label="Pick your position"></div>
+  <p id="matchup"></p>
   <table>
     <tr><td>W A S D</td><td>Run (arrow keys work too)</td></tr>
     <tr><td>Mouse</td><td>Look around</td></tr>
-    <tr><td>Click or Space</td><td>Hike, call for the ball, leap, juke</td></tr>
+    <tr><td>Click or Space</td><td><span id="clickhelp"></span></td></tr>
     <tr><td>Esc</td><td>Pause</td></tr>
     <tr><td>M / F11</td><td>Sound / full screen</td></tr>
   </table>
@@ -83,7 +84,7 @@
   <h1>FINAL</h1>
   <div id="big">0</div>
   <p id="sum"></p>
-  <div class="row"><button id="again">Play again</button><button id="change" class="alt">Change team</button><button class="alt quit">Quit</button></div>
+  <div class="row"><button id="again">Play again</button><button id="change" class="alt">Main menu</button><button class="alt quit">Quit</button></div>
 </div>
 
 <div id="pause" class="screen hide">
