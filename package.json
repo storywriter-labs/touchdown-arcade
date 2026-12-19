@@ -1,0 +1,41 @@
+{
+  "name": "touchdown-arcade",
+  "productName": "Touchdown Arcade",
+  "version": "1.0.0",
+  "description": "Run a route, beat the cornerback, make the catch.",
+  "author": "StoryWriter Labs",
+  "repository": "github:storywriter-labs/touchdown-arcade",
+  "private": true,
+  "main": "electron/main.cjs",
+  "scripts": {
+    "bundle": "esbuild src/main.js --bundle --minify --format=iife --outfile=app/game.js",
+    "start": "npm run bundle && electron .",
+    "test": "node --test test/*.test.mjs",
+    "dist": "npm run bundle && electron-builder --win dir --x64 --publish never && node scripts/installer.mjs",
+    "icon": "node scripts/icon.mjs",
+    "screenshots": "npm run bundle && node scripts/screenshots.mjs docs"
+  },
+  "build": {
+    "appId": "com.storywriterlabs.touchdownarcade",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "files": [
+      "app/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "three": "^0.187.0"
+  },
+  "type": "module"
+}

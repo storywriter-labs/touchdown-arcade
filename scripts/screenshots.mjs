@@ -1,0 +1,84 @@
+// Plays the real game in a browser with a simple bot and saves pictures of it.
+// Usage: node scripts/screenshots.mjs <output folder>
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const out = resolve(process.argv[2] || 'docs');
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+await page.goto(`${pathToFileURL(resolve('app/index.html'))}#test`);
+await page.waitForFunction(() => window.__game, null, { timeout: 60000 });
+
+const shot = async (name) => {
+  // Draw and capture in the same breath so the canvas is never blank.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => { window.__game.tick(1 / 60); r(); })));
+  await page.screenshot({ path: join(out, `${name}.png`), timeout: 120000 });
+  console.log('saved', name);
+};
+const run = (cond, max = 400) => page.evaluate(([c, n]) => {
+  const test = new Function('g', `return ${c}`);
+  const w = window.__game;
+  for (let i = 0; i < n; i++) { if (test(w.g)) return true; w.tick(1 / 30, false); }
+  return test(w.g);
+}, [cond, max]);
+
+await page.evaluate(() => { for (let i = 0; i < 5; i++) window.__game.tick(); });
+await shot('title');
+await page.evaluate(() => {
+  const w = window.__game;
+  w.hold = false;
+  w.startGame();
+  w.bot = (g) => {
+    const to = (x, y) => { const a = x - g.wr.x, b = y - g.wr.y, d = Math.hypot(a, b); return d < 0.3 ? { x: 0, y: 0 } : { x: a / d, y: b / d }; };
+    if (g.phase === 'presnap') return { x: 0, y: 0, action: !w.hold };
+    if (g.phase === 'route') {
+      const cut = g.t > 1.2;
+      return { x: cut ? (g.wr.x < 26.6 ? 1 : -1) : 0, y: cut ? 0.15 : 1, action: cut && g.t > 1.5 && w.separation(g) > 2 };
+    }
+    if (g.phase === 'air') return { ...to(g.pass.tx, g.pass.ty), action: g.pass.T - g.pass.t < 0.25 };
+    if (g.phase === 'run') return { x: 0, y: 1, action: Math.hypot(g.wr.x - g.cb.x, g.wr.y - g.cb.y) < 1.7 };
+    return { x: 0, y: 0, action: !w.hold };
+  };
+  w.hold = true;
+});
+await run('false', 4);
+await shot('presnap');
+const release = () => page.evaluate(() => { window.__game.hold = false; });
+const hold = () => page.evaluate(() => { window.__game.hold = true; });
+await release();
+await run("g.phase==='route' && g.t>1.5");
+await hold();
+await shot('route');
+await run("g.phase==='air' && g.pass.T-g.pass.t<0.45");
+await shot('ball-in-air');
+await run("g.wr.leap>0 && g.wr.leap<0.33 || g.phase==='dead'");
+await shot('leap');
+await run("g.phase==='run' && g.runT>0.5 || g.phase==='dead'");
+await shot('run');
+await run("g.phase==='dead' && g.deadT>0.6");
+await shot('result');
+await run("g.phase==='dead' && g.deadT>4.2");
+await shot('replay');
+// Play on until there is a touchdown, then finish the game.
+for (let i = 0; i < 10; i++) {
+  await release();
+  await run("g.phase!=='dead'", 60);
+  if (await run("g.phase==='gameover' || g.phase==='dead' && g.deadT>0.6 && g.result.kind==='touchdown'", 900)) {
+    if (await page.evaluate(() => window.__game.g.phase === 'dead')) { await hold(); await shot('touchdown'); }
+    break;
+  }
+}
+await release();
+await run("g.phase==='gameover'", 6000);
+await run('false', 10);
+await shot('final');
+console.log('log', await page.evaluate(() => JSON.stringify([window.__game.g.log, window.__game.g.score])));
+console.log('errors', errors);
+await browser.close();
+process.exit(errors.length ? 1 : 0);
