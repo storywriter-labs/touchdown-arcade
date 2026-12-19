@@ -1,7 +1,7 @@
 {
   "name": "touchdown-arcade",
   "productName": "Touchdown Arcade",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Run a route, beat the cornerback, make the catch.",
   "author": "StoryWriter Labs",
   "repository": "github:storywriter-labs/touchdown-arcade",
