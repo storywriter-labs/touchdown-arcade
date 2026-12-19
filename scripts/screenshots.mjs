@@ -88,6 +88,60 @@ await release();
 await run("g.phase==='gameover'", 6000);
 await run('false', 10);
 await shot('final');
+// One running back game
+await page.evaluate(() => {
+  const w = window.__game;
+  document.getElementById('change').click();
+  w.setMode('rb');
+  for (let i = 0; i < 5; i++) w.tick();
+});
+await shot('rb-title');
+await page.evaluate(() => {
+  const w = window.__game;
+  w.hold = true;
+  w.startGame();
+  w.bot = (g) => {
+    if (g.phase === 'handoff') return { x: Math.sign(g.hole - g.wr.x) * 0.2, y: 1, action: false };
+    if (g.phase !== 'run') return { x: 0, y: 0, action: !w.hold };
+    const near = g.defs.filter((d) => !d.eng && d.stun <= 0 && d.y > g.wr.y - 1)
+      .map((d) => ({ d, m: Math.hypot(d.x - g.wr.x, d.y - g.wr.y) })).sort((a, b) => a.m - b.m)[0];
+    const action = !!near && near.m < 1.7;
+    if (g.wr.y < g.los + 1.5) {
+      const a = g.hole - g.wr.x, b = g.los + 2.5 - g.wr.y, m = Math.hypot(a, b) || 1;
+      return { x: a / m, y: b / m, action };
+    }
+    let x = near && near.m < 7 ? (near.d.x > g.wr.x ? -0.7 : 0.7) : 0;
+    if (g.wr.x < 4) x = 0.4;
+    if (g.wr.x > 49.3) x = -0.4;
+    return { x, y: 1, action };
+  };
+});
+await run('false', 4);
+await shot('rb-presnap');
+await release();
+await run("g.phase==='handoff'");
+await hold();
+await run("g.phase==='run'");
+await shot('rb-handoff');
+await run("g.wr.y > g.los - 1.5 || g.phase==='dead'");
+await shot('rb-gap');
+// Keep going until a tackle gets broken.
+for (let i = 0; i < 9; i++) {
+  if (await run("g.brokenNow > 0 && g.phase==='run' || g.phase==='dead'") && await page.evaluate(() => window.__game.g.phase === 'run')) break;
+  await release();
+  await run("g.phase!=='dead'", 60);
+}
+await hold();
+await run('false', 3);
+await shot('rb-juke');
+await run("g.phase==='dead' && g.deadT>0.6");
+await shot('rb-result');
+await run("g.phase==='dead' && g.deadT>3.2");
+await shot('rb-replay');
+await release();
+await run("g.phase==='gameover'", 6000);
+await run('false', 10);
+await shot('rb-final');
 console.log('log', await page.evaluate(() => JSON.stringify([window.__game.g.log, window.__game.g.score])));
 console.log('errors', errors);
 await browser.close();
