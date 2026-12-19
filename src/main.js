@@ -3,12 +3,15 @@ import { createGame, step, separation, FIELD, PLAYS_PER_GAME } from './sim.js';
 import { createWorld } from './world.js';
 import { createPlayer, animatePlayer } from './player.js';
 import { createAudio } from './audio.js';
+import { TEAMS, findTeam, pickOpponent } from './teams.js';
 
 const $ = (id) => document.getElementById(id);
 const W = FIELD.W;
 const TEST = location.hash === '#test';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
+
+let team = findTeam(localStorage.getItem('touchdown-arcade-team'));
 
 // ---------- scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
@@ -17,7 +20,7 @@ renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 const scene = new THREE.Scene();
-const world = createWorld(scene);
+const world = createWorld(scene, team);
 const cam = new THREE.PerspectiveCamera(58, 1, 0.1, 400);
 const pipCam = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 400);
 
@@ -33,18 +36,26 @@ addEventListener('resize', resize);
 resize();
 
 // ---------- players ----------
-const wrM = createPlayer({ kit: 'green', number: '6', skin: 0x6b4128, bulk: 0.95, gloves: 0x101820 });
-const cbM = createPlayer({ kit: 'away', number: '24', skin: 0x7d5034, gloves: 0xb3202c });
-const fsM = createPlayer({ kit: 'away', number: '31', skin: 0xc58c66, bulk: 1.05, gloves: 0xb3202c });
-const qbM = createPlayer({ kit: 'green', number: '1', skin: 0x7a4a2e, bulk: 1.05 });
-const line = [];
-for (let i = 0; i < 5; i++) {
-  line.push({ m: createPlayer({ kit: 'green', number: String(62 + i * 3), skin: i % 2 ? 0xd9a27c : 0x6b4128, bulk: 1.4 }), dx: (i - 2) * 1.6, off: true, i });
+let wrM, cbM, fsM, qbM;
+let line = [];
+function suitUp(us, them) {
+  for (const p of [wrM, cbM, fsM, qbM, ...line.map((l) => l.m)]) if (p) p.dispose();
+  wrM = createPlayer({ kit: us.home, number: us.numbers.wr, skin: 0x6b4128, bulk: 0.95 });
+  qbM = createPlayer({ kit: us.home, number: us.numbers.qb, skin: 0x7a4a2e, bulk: 1.05 });
+  cbM = createPlayer({ kit: them.away, number: them.numbers.cb, skin: 0x7d5034 });
+  fsM = createPlayer({ kit: them.away, number: them.numbers.fs, skin: 0xc58c66, bulk: 1.05 });
+  cbM.heading = fsM.heading = Math.PI;
+  line = [];
+  for (let i = 0; i < 5; i++) {
+    line.push({ m: createPlayer({ kit: us.home, number: String(62 + i * 3), skin: i % 2 ? 0xd9a27c : 0x6b4128, bulk: 1.4 }), dx: (i - 2) * 1.6, off: true, i });
+  }
+  for (let i = 0; i < 4; i++) {
+    const m = createPlayer({ kit: them.away, number: String(91 + i * 2), skin: i % 2 ? 0x6b4128 : 0xc58c66, bulk: 1.35 });
+    m.heading = Math.PI;
+    line.push({ m, dx: (i - 1.5) * 1.9, off: false, i });
+  }
+  for (const p of [wrM, cbM, fsM, qbM, ...line.map((l) => l.m)]) scene.add(p.root);
 }
-for (let i = 0; i < 4; i++) {
-  line.push({ m: createPlayer({ kit: 'away', number: String(91 + i * 2), skin: i % 2 ? 0x6b4128 : 0xc58c66, bulk: 1.35 }), dx: (i - 1.5) * 1.9, off: false, i });
-}
-for (const p of [wrM, cbM, fsM, qbM, ...line.map((l) => l.m)]) scene.add(p.root);
 
 // ---------- ball, markers, confetti ----------
 const ball = new THREE.Group();
@@ -86,12 +97,12 @@ const CONF = 400;
 const confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.26), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), CONF);
 const bits = [];
 {
-  const colors = [0x00707b, 0xffffff, 0xa5acaf, 0x6fd0d8];
+  for (let i = 0; i < CONF; i++) bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: Math.random() * 6 });
+}
+function colorConfetti(colors) {
   const c = new THREE.Color();
-  for (let i = 0; i < CONF; i++) {
-    bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: Math.random() * 6 });
-    confetti.setColorAt(i, c.setHex(colors[i % colors.length]));
-  }
+  for (let i = 0; i < CONF; i++) confetti.setColorAt(i, c.setHex(colors[i % colors.length]));
+  confetti.instanceColor.needsUpdate = true;
 }
 confetti.frustumCulled = false;
 confetti.visible = false;
@@ -121,6 +132,37 @@ function updateConfetti(dt) {
   });
   confetti.instanceMatrix.needsUpdate = true;
 }
+
+// ---------- teams ----------
+function dressUp() {
+  const them = pickOpponent(team);
+  suitUp(team, them);
+  colorConfetti(team.confetti);
+  const css = document.documentElement.style;
+  css.setProperty('--main', team.main);
+  css.setProperty('--trim', team.trim);
+  css.setProperty('--accent', team.accent);
+  $('who').textContent = `${team.city} ${team.numbers.wr}`;
+  $('matchup').textContent = `You're ${team.city}'s wide receiver, number ${team.numbers.wr}, playing ${them.city}.`;
+  for (const b of $('teams').children) b.setAttribute('aria-pressed', b.dataset.id === team.id);
+}
+function setTeam(id) {
+  if (id === team.id) return;
+  team = findTeam(id);
+  localStorage.setItem('touchdown-arcade-team', team.id);
+  world.setTeam(team);
+  dressUp();
+}
+for (const t of TEAMS) {
+  const b = document.createElement('button');
+  b.dataset.id = t.id;
+  b.style.setProperty('--a', t.main);
+  b.style.setProperty('--b', t.trim);
+  b.append(document.createElement('i'), t.city);
+  b.onclick = () => setTeam(t.id);
+  $('teams').append(b);
+}
+dressUp();
 
 // ---------- input ----------
 const g = createGame();
@@ -177,6 +219,12 @@ function startGame() {
   newPlayView();
 }
 $('go').onclick = $('again').onclick = startGame;
+$('change').onclick = () => {
+  g.phase = 'title';
+  camReady = false;
+  $('over').classList.add('hide');
+  $('title').classList.remove('hide');
+};
 $('resume').onclick = () => { setPaused(false); lock(); };
 document.querySelectorAll('.quit').forEach((b) => { b.onclick = () => window.close(); });
 
@@ -547,7 +595,7 @@ function frame(real, t, draw = true) {
 if (TEST) {
   // The test script drives time by hand so every run is the same.
   let t = 0;
-  window.__game = { g, bot: null, separation, startGame, tick(dt = 1 / 30, draw = true) { t += dt; frame(dt, t, draw); } };
+  window.__game = { g, bot: null, separation, startGame, setTeam, tick(dt = 1 / 30, draw = true) { t += dt; frame(dt, t, draw); } };
 } else {
   let last = performance.now();
   renderer.setAnimationLoop((now) => {

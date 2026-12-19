@@ -4,9 +4,8 @@ import { FIELD } from './sim.js';
 
 const W = FIELD.W;
 
-function fieldTexture() {
+function paintField(c, team) {
   const S = 34; // pixels per yard
-  const c = document.createElement('canvas');
   c.width = Math.round(W * S);
   c.height = 120 * S;
   const x = c.getContext('2d');
@@ -15,14 +14,14 @@ function fieldTexture() {
     x.fillStyle = (yd / 5) % 2 === 0 ? '#2f7d36' : '#2a7030';
     x.fillRect(0, Y(yd + 5), c.width, 5 * S);
   }
-  for (const [a, label, flip] of [[100, 'PHILADELPHIA', false], [-10, 'TOUCHDOWN', true]]) {
-    x.fillStyle = '#004c54';
+  for (const [a, label, flip] of [[100, team.city.toUpperCase(), false], [-10, 'TOUCHDOWN', true]]) {
+    x.fillStyle = team.main;
     x.fillRect(0, Y(a + 10), c.width, 10 * S);
     x.save();
     x.translate(c.width / 2, Y(a + 5));
     if (flip) x.rotate(Math.PI);
     x.fillStyle = '#ffffff';
-    x.strokeStyle = '#101820';
+    x.strokeStyle = team.endzoneOutline;
     x.lineWidth = 12;
     x.font = `900 ${6.2 * S}px "Arial Black", Arial, sans-serif`;
     x.textAlign = 'center';
@@ -60,19 +59,20 @@ function fieldTexture() {
   x.strokeStyle = '#f4f6f4';
   x.lineWidth = 16;
   x.strokeRect(8, 8, c.width - 16, c.height - 16);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 16;
-  return t;
 }
 
-export function createWorld(scene) {
+export function createWorld(scene, team) {
+  const canvas = document.createElement('canvas');
+  paintField(canvas, team);
+  const grass = new THREE.CanvasTexture(canvas);
+  grass.colorSpace = THREE.SRGBColorSpace;
+  grass.anisotropy = 16;
   scene.background = new THREE.Color(0x0a1424);
   scene.fog = new THREE.Fog(0x0a1424, 120, 260);
 
   const field = new THREE.Mesh(
     new THREE.PlaneGeometry(W, 120),
-    new THREE.MeshStandardMaterial({ map: fieldTexture(), roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 }),
   );
   field.rotation.x = -Math.PI / 2;
   field.position.set(0, 0, -50);
@@ -90,7 +90,7 @@ export function createWorld(scene) {
 
   // Stands and crowd
   const concrete = new THREE.MeshStandardMaterial({ color: 0x39424d, roughness: 1 });
-  const wallM = new THREE.MeshStandardMaterial({ color: 0x00353b, roughness: 0.8 });
+  const wallM = new THREE.MeshStandardMaterial({ color: team.wall, roughness: 0.8 });
   const seats = [];
   const stand = (cx, cz, len, rot) => {
     const g = new THREE.Group();
@@ -129,13 +129,14 @@ export function createWorld(scene) {
     );
   };
   const crowd = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.27, 0.5, 2, 6), crowdM, seats.length);
-  const palette = [0x004c54, 0x004c54, 0x00666f, 0xa5acaf, 0xffffff, 0x101820, 0x7fb3b8, 0xc9a27e];
   const m = new THREE.Matrix4();
   const col = new THREE.Color();
-  seats.forEach((p, i) => {
-    crowd.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z));
-    crowd.setColorAt(i, col.setHex(palette[Math.floor(Math.random() * palette.length)]));
-  });
+  seats.forEach((p, i) => crowd.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+  const dressCrowd = (palette) => {
+    seats.forEach((p, i) => crowd.setColorAt(i, col.setHex(palette[Math.floor(Math.random() * palette.length)])));
+    crowd.instanceColor.needsUpdate = true;
+  };
+  dressCrowd(team.crowd);
   crowd.frustumCulled = false;
   scene.add(crowd);
 
@@ -212,6 +213,12 @@ export function createWorld(scene) {
 
   return {
     losLine,
+    setTeam(t) {
+      paintField(canvas, t);
+      grass.needsUpdate = true;
+      wallM.color.setHex(t.wall);
+      dressCrowd(t.crowd);
+    },
     update(t, hype, focusX, focusZ) {
       uni.uTime.value = t;
       uni.uHype.value = hype;

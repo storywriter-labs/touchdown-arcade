@@ -32,6 +32,9 @@ const run = (cond, max = 400) => page.evaluate(([c, n]) => {
 
 await page.evaluate(() => { for (let i = 0; i < 5; i++) window.__game.tick(); });
 await shot('title');
+await page.evaluate(() => { window.__game.setTeam('buffalo'); for (let i = 0; i < 5; i++) window.__game.tick(); });
+await shot('title-buffalo');
+await page.evaluate(() => window.__game.setTeam('philadelphia'));
 await page.evaluate(() => {
   const w = window.__game;
   w.hold = false;
@@ -49,6 +52,11 @@ await page.evaluate(() => {
   };
   w.hold = true;
 });
+await run('false', 4);
+await page.evaluate(() => window.__game.setTeam('buffalo'));
+await run('false', 4);
+await shot('buffalo');
+await page.evaluate(() => window.__game.setTeam('philadelphia'));
 await run('false', 4);
 await shot('presnap');
 const release = () => page.evaluate(() => { window.__game.hold = false; });
