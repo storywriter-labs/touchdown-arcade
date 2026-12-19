@@ -1,8 +1,12 @@
 # Touchdown Arcade
 
-You're the wide receiver, number 6. Beat the cornerback, call for the ball and make the catch. It's a 3D game for Windows.
+Pick your team, beat the cornerback, call for the ball and make the catch. It's a 3D game for Windows.
 
 ![Title screen](docs/title.png)
+
+| Play as Philadelphia | Or as Buffalo |
+| --- | --- |
+| ![Philadelphia lined up](docs/presnap.png) | ![Buffalo lined up](docs/buffalo.png) |
 
 | Get open | Go up and get it |
 | --- | --- |
@@ -17,6 +21,8 @@ Get `TouchdownArcade-Setup.exe` from the [latest release](https://github.com/sto
 Windows may say it doesn't recognize the app, because the installer isn't signed. Click **More info**, then **Run anyway**.
 
 ## How to play
+
+Pick Philadelphia or Buffalo on the title screen. You play against the other one, and the game remembers your team.
 
 You get 10 plays. The cornerback gets better each time.
 
@@ -58,6 +64,7 @@ npm run screenshots  # replays a game and retakes the pictures (needs Chrome)
 | File | What's in it |
 | --- | --- |
 | `src/sim.js` | Game rules, with no graphics |
+| `src/teams.js` | The teams: cities, colors and numbers |
 | `src/main.js` | Cameras, controls, scoreboard, replay |
 | `src/player.js` | The players and how they move |
 | `src/world.js` | The stadium |
