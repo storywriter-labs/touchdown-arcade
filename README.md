@@ -10,6 +10,12 @@ You're the wide receiver, number 6. Beat the cornerback, call for the ball and m
 | **Take it to the house** | **Watch the replay** |
 | ![Touchdown](docs/touchdown.png) | ![Instant replay](docs/replay.png) |
 
+## Download
+
+Get `TouchdownArcade-Setup.exe` from the [latest release](https://github.com/storywriter-labs/touchdown-arcade/releases/latest) and run it.
+
+Windows may say it doesn't recognize the app, because the installer isn't signed. Click **More info**, then **Run anyway**.
+
 ## How to play
 
 You get 10 plays. The cornerback gets better each time.
@@ -58,4 +64,8 @@ npm run screenshots  # replays a game and retakes the pictures (needs Chrome)
 | `src/audio.js` | Sound |
 | `electron/main.cjs` | The Windows app window |
 
-The teams and players are made up. This game isn't connected to any real league, team or player.
+This game isn't connected to any real league, team or player.
+
+## License
+
+[MIT](LICENSE)

@@ -15,7 +15,7 @@ function fieldTexture() {
     x.fillStyle = (yd / 5) % 2 === 0 ? '#2f7d36' : '#2a7030';
     x.fillRect(0, Y(yd + 5), c.width, 5 * S);
   }
-  for (const [a, label, flip] of [[100, 'TOUCHDOWN', false], [-10, 'TOUCHDOWN', true]]) {
+  for (const [a, label, flip] of [[100, 'PHILADELPHIA', false], [-10, 'TOUCHDOWN', true]]) {
     x.fillStyle = '#004c54';
     x.fillRect(0, Y(a + 10), c.width, 10 * S);
     x.save();
