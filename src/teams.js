@@ -6,7 +6,7 @@ export const TEAMS = [
   {
     id: 'philadelphia',
     city: 'Philadelphia',
-    numbers: { wr: '6', qb: '1', cb: '24', fs: '31' },
+    numbers: { wr: '6', rb: '26', qb: '1', cb: '24', fs: '31', lb0: '53', lb1: '44' },
     main: '#004c54', // scoreboard, end zone
     trim: '#a5acaf',
     accent: '#6fd0d8', // highlights on dark menus
@@ -20,7 +20,7 @@ export const TEAMS = [
   {
     id: 'buffalo',
     city: 'Buffalo',
-    numbers: { wr: '10', qb: '17', cb: '47', fs: '21' },
+    numbers: { wr: '10', rb: '4', qb: '17', cb: '47', fs: '21', lb0: '43', lb1: '58' },
     main: '#00338d',
     trim: '#c60c30',
     accent: '#8db8ff',

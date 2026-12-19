@@ -131,7 +131,7 @@ const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // pose: { x, y, vx, vy, move, u, face, look }  (x, y in field yards)
-// move: run | stance | drop | throw | leap | reach | carry | juke | fall | dive | celebrate | block | sad
+// move: run | stance | drop | give | throw | leap | reach | carry | juke | fall | dive | celebrate | block | sad
 export function animatePlayer(P, pose, dt, W) {
   const sp = Math.hypot(pose.vx, pose.vy);
   const k = Math.min(1, sp / 7.5);
@@ -170,6 +170,9 @@ export function animatePlayer(P, pose, dt, W) {
     }
     case 'drop':
       Object.assign(t, { lean: 0.03, shL: 0.75, shR: 0.75, elL: 1.75, elR: 1.75, outL: 0.25, outR: -0.25 });
+      break;
+    case 'give':
+      Object.assign(t, { lean: -0.2, shL: 1.0, shR: 1.15, elL: 0.5, elR: 0.35, outL: 0.2, outR: -0.1 });
       break;
     case 'throw': {
       const u = Math.min(1, pose.u / 0.3);
