@@ -18,6 +18,8 @@ await page.waitForFunction(() => window.__game, null, { timeout: 60000 });
 const shot = async (name) => {
   // Draw and capture in the same breath so the canvas is never blank.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => { window.__game.tick(1 / 60); r(); })));
+  // Let sliding banners reach their final spot.
+  await page.evaluate(() => document.getAnimations().forEach((x) => x.finish()));
   await page.screenshot({ path: join(out, `${name}.png`), timeout: 120000 });
   console.log('saved', name);
 };
