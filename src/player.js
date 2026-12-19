@@ -28,16 +28,12 @@ function mat(color, rough = 0.75, metal = 0) {
   return mats.get(k);
 }
 
-function numberTexture(number, name, color, outline) {
+function numberTexture(number, color, outline) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const x = c.getContext('2d');
   x.textAlign = 'center';
   x.fillStyle = color;
-  if (name) {
-    x.font = '900 50px Arial, sans-serif';
-    x.fillText(name, 128, 52, 240);
-  }
   x.font = '900 190px "Arial Black", Arial, sans-serif';
   x.lineWidth = 14;
   x.lineJoin = 'round';
@@ -50,13 +46,7 @@ function numberTexture(number, name, color, outline) {
   return t;
 }
 
-export const KITS = {
-  green: { jersey: 0x005a63, pants: 0xe9edee, helmet: 0x00424a, stripe: 0xa5acaf, text: '#ffffff', outline: '#101820', sock: 0x101820, shoe: 0x16191c },
-  away: { jersey: 0xf2f2f2, pants: 0xb3202c, helmet: 0xb3202c, stripe: 0xffffff, text: '#b3202c', outline: '#3a0a0e', sock: 0xb3202c, shoe: 0xf5f5f5 },
-};
-
-export function createPlayer({ kit, number, name = '', skin = 0x7a4a2e, bulk = 1, gloves = 0xf2f2f2 }) {
-  const K = KITS[kit];
+export function createPlayer({ kit: K, number, skin = 0x7a4a2e, bulk = 1 }) {
   const add = (parent, g, m, x = 0, y = 0, z = 0) => {
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(x, y, z);
@@ -83,8 +73,8 @@ export function createPlayer({ kit, number, name = '', skin = 0x7a4a2e, bulk = 1
   add(torso, geo.chest, jersey, 0, 0.36, 0).scale.set(1.05, 1, 0.78);
   add(torso, geo.pads, jersey, -0.25, 0.6, 0).scale.set(1.05, 0.72, 1);
   add(torso, geo.pads, jersey, 0.25, 0.6, 0).scale.set(1.05, 0.72, 1);
-  const back = new THREE.MeshStandardMaterial({ map: numberTexture(number, name, K.text, K.outline), transparent: true, roughness: 0.8 });
-  const front = new THREE.MeshStandardMaterial({ map: numberTexture(number, '', K.text, K.outline), transparent: true, roughness: 0.8 });
+  const back = new THREE.MeshStandardMaterial({ map: numberTexture(number, K.text, K.outline), transparent: true, roughness: 0.8 });
+  const front = new THREE.MeshStandardMaterial({ map: numberTexture(number, K.text, K.outline), transparent: true, roughness: 0.8 });
   const nb = new THREE.Mesh(geo.number, back);
   nb.position.set(0, 0.42, 0.205);
   torso.add(nb);
@@ -112,7 +102,7 @@ export function createPlayer({ kit, number, name = '', skin = 0x7a4a2e, bulk = 1
     add(shoulder, geo.upper, skinM, 0, -0.18, 0);
     const elbow = grp(shoulder, 0, -0.34, 0);
     add(elbow, geo.fore, skinM, 0, -0.14, 0);
-    add(elbow, geo.hand, mat(gloves), 0, -0.32, 0);
+    add(elbow, geo.hand, mat(K.gloves), 0, -0.32, 0);
     const hip = grp(body, side * 0.13, 0.98, 0);
     add(hip, geo.thigh, pants, 0, -0.22, 0);
     const knee = grp(hip, 0, -0.47, 0);
@@ -127,7 +117,14 @@ export function createPlayer({ kit, number, name = '', skin = 0x7a4a2e, bulk = 1
   const joints = { body, torso, head, L, R };
   // Smoothed pose values so every change of move blends like real motion.
   const cur = {};
-  return { root, joints, cur, heading: 0, stride: 0 };
+  const dispose = () => {
+    root.removeFromParent();
+    for (const m of [back, front]) {
+      m.map.dispose();
+      m.dispose();
+    }
+  };
+  return { root, joints, cur, heading: 0, stride: 0, dispose };
 }
 
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
