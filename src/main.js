@@ -3,12 +3,14 @@ import { createGame, resetGame, step, separation, FIELD, PLAYS_PER_GAME, LONG_RU
 import { createWorld } from './world.js';
 import { createPlayer, animatePlayer } from './player.js';
 import { createAudio } from './audio.js';
+import { createSharpness } from './sharpness.js';
 import { TEAMS, findTeam, pickOpponent } from './teams.js';
 
 const $ = (id) => document.getElementById(id);
 const W = FIELD.W;
 const TEST = location.hash === '#test';
-const TOUCH = matchMedia('(pointer: coarse)').matches; // iPads and phones
+// iPads and phones. The Windows app always keeps its mouse controls and Quit button.
+const TOUCH = matchMedia('(pointer: coarse)').matches && !navigator.userAgent.includes('Electron');
 document.body.classList.toggle('touch', TOUCH);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
@@ -41,8 +43,8 @@ const carrier = (S) => (S.held === 'cb' ? S.cb : S.wr);
 
 // ---------- scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-let sharpness = Math.min(devicePixelRatio, TOUCH ? 1.5 : 2);
-renderer.setPixelRatio(sharpness);
+const fullSharpness = Math.min(devicePixelRatio, TOUCH ? 1.5 : 2);
+renderer.setPixelRatio(fullSharpness);
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -250,6 +252,9 @@ function lock() {
 function unlock() {
   if (document.pointerLockElement) document.exitPointerLock();
 }
+function toggleSound() {
+  $('soundbtn').textContent = audio.toggle() ? 'Sound off' : 'Sound on';
+}
 function setPaused(v) {
   paused = v && inGame();
   $('pause').classList.toggle('hide', !paused);
@@ -258,11 +263,11 @@ function setPaused(v) {
   if (paused) {
     unlock();
     audio.sleep();
-  } else if (!document.hidden) audio.wake();
+  } else if (inGame() && !document.hidden) audio.wake();
 }
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') return setPaused(!paused);
-  if (e.code === 'KeyM' && !e.repeat) audio.toggle();
+  if (e.code === 'KeyM' && !e.repeat) toggleSound();
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   if (paused) return;
   if (e.code === 'Space' && !e.repeat && inGame()) pressed = true;
@@ -277,7 +282,7 @@ function leave() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) leave();
-  else if (!paused) audio.wake();
+  else if (inGame() && !paused) audio.wake();
 });
 addEventListener('pagehide', leave);
 document.addEventListener('pointerlockchange', () => {
@@ -344,7 +349,7 @@ if (TOUCH) {
   for (const type of ['gesturestart', 'touchmove']) document.addEventListener(type, (e) => { if (type === 'gesturestart' || inGame()) e.preventDefault(); }, { passive: false });
   $('pausebtn').onclick = () => setPaused(true);
 }
-$('soundbtn').onclick = () => { $('soundbtn').textContent = audio.toggle() ? 'Sound off' : 'Sound on'; };
+$('soundbtn').onclick = toggleSound;
 function startGame() {
   audio.start();
   lock();
@@ -825,6 +830,7 @@ function handleEvents() {
     if (g.result && e === g.result.kind) showResult();
     if (e === 'gameover') {
       unlock();
+      audio.sleep();
       replay = null;
       g.ball.held = covering() ? 'cb' : 'wr';
       camReady = false;
@@ -923,23 +929,21 @@ if (TEST) {
   window.__game = { g, bot: null, separation, startGame, setTeam, setMode, tick(dt = 1 / 30, draw = true) { t += dt; frame(dt, t, draw); } };
 } else {
   let last = performance.now();
-  let slow = 0;
-  // On touch devices, trade a little sharpness for speed when frames come too slowly.
-  const keepUp = (real) => {
-    slow = Math.max(0, slow + (real > 0.024 ? 1 : -1));
-    if (slow < 60 || sharpness <= 1) return;
-    slow = 0;
-    sharpness = Math.max(1, sharpness - 0.25);
-    renderer.setPixelRatio(sharpness);
-    resize();
-  };
+  const sharpness = createSharpness(fullSharpness);
   renderer.setAnimationLoop((now) => {
-    const real = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const since = (now - last) / 1000;
+    const real = Math.min(0.05, Math.max(0, since));
     last = now;
     frame(real, now / 1000);
-    if (TOUCH && !paused) keepUp(real);
+    const ratio = TOUCH && !paused ? sharpness.frame(since) : null;
+    if (ratio) renderer.setPixelRatio(ratio);
   });
 }
 
 // On the web, keep a copy so it also plays without internet.
-if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+  // When a new version has been saved, switch to it, but only from the title screen.
+  const updating = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating && g.phase === 'title') location.reload(); });
+  navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+}

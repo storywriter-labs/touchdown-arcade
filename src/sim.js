@@ -421,7 +421,8 @@ function juke(g, who, foes, ix) {
   who.jukeCd = 1.4;
   let near = foes[0];
   for (const d of foes) if (dist(who, d) < dist(who, near)) near = d;
-  const dir = ix !== 0 ? Math.sign(ix) : who.x < near.x ? -1 : 1;
+  // Running mostly straight ahead, you cut away from him. A thumbstick is never perfectly straight.
+  const dir = Math.abs(ix) > 0.35 ? Math.sign(ix) : who.x < near.x ? -1 : 1;
   who.vx += dir * 5;
   g.events.push('juke');
 }

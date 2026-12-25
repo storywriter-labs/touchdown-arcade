@@ -103,6 +103,7 @@ You need Node 22 or newer.
 npm install
 npm test             # checks the game rules
 npm run dist         # makes dist/TouchdownArcade-Setup.exe
+npm run web          # makes the web version in dist/web
 npm run screenshots  # replays a game and retakes the pictures (needs Chrome)
 ```
 
@@ -116,6 +117,7 @@ npm run screenshots  # replays a game and retakes the pictures (needs Chrome)
 | `src/player.js` | The players and how they move |
 | `src/world.js` | The stadium |
 | `src/audio.js` | Sound |
+| `src/sharpness.js` | Keeps the picture smooth on slower iPads and phones |
 | `app/` | The web page, and `sw.js`, which lets it play without internet |
 | `electron/main.cjs` | The Windows app window |
 

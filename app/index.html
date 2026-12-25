@@ -88,6 +88,8 @@
   .touch .quit, .touch .mouseonly { display: none; }
   .touch .touchonly { display: revert; }
   .touch #touch { display: block; position: fixed; inset: 0; }
+  /* The scoreboard and messages must not catch a thumb that lands on them. */
+  .touch #hud > :not(#touch, #pausebtn) { pointer-events: none; }
   #stick { position: absolute; left: calc(110px + env(safe-area-inset-left)); top: calc(100% - 130px); width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; background: #0b121666; border: 3px solid #ffffff66; opacity: .7; pointer-events: none; }
   #stick.held { opacity: 1; }
   #knob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: #ffffffcc; }
