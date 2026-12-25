@@ -2,8 +2,8 @@
 // `npm run web` fills in the list below with a fingerprint of every file, so each release is
 // saved as one complete set. The page and the game code always come from the same release.
 const FILES = {
-  "./": "cae2a17f963b4a8ed4fb7369ad5ff039c979a5b8000f88282f4e09862c48ccf7",
-  "game.js": "f017cdd8933804f49085fad62a2ed7f2fdd8abe593774e184b801d1c8bcc0d69",
+  "./": "f7bb2f45d2ff5980a6b1287dfa54bf6c46d3e80d9e78fb12c0ae18620dae6a3d",
+  "game.js": "36fbb604915a832a667819026f2810916a0338e35206a1d64e73f41b3ed5a292",
   "icon.png": "07d4d36ac435728ff332fc4276ab800d59ae21eec873cf7cc5f61abce8eef6c8",
   "manifest.webmanifest": "e7ac888f7ec76ec29d46f235e3a7cf27da5a73a06f76d6d34e6517aabf756f2a"
 };
