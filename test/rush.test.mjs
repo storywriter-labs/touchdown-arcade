@@ -64,8 +64,8 @@ test('reading the blocks beats mashing, and mashing beats standing still', () =>
   const m = play(masher, 200);
   const i = play(idle, 200);
   console.log('skilled', s, '\nmasher', m, '\nidle', i);
-  assert.ok(s.ypc > 7 && s.ypc < 20, `skilled yards ${s.ypc}`);
-  assert.ok(s.tds > 0.08 && s.tds < 0.5, `skilled touchdowns ${s.tds}`);
+  assert.ok(s.ypc > 7 && s.ypc < 16, `skilled yards ${s.ypc}`);
+  assert.ok(s.tds > 0.08 && s.tds < 0.35, `skilled touchdowns ${s.tds}`);
   assert.ok(s.avg > 1.5 * m.avg, `skilled ${s.avg} vs masher ${m.avg}`);
   assert.ok(m.avg > i.avg, `masher ${m.avg} vs idle ${i.avg}`);
   assert.ok(i.ypc <= 0, `idle yards ${i.ypc}`);
@@ -79,6 +79,28 @@ test('blocking matters: without it the runner goes nowhere', () => {
   const open = play(skilled, 60);
   const shut = play(noBlocks, 60);
   assert.ok(open.ypc > shut.ypc + 3, `${open.ypc} vs ${shut.ypc}`);
+});
+
+test('a juke usually beats a tackler, but not always, and less often late in the game', () => {
+  const beaten = (level) => {
+    let n = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const g = createGame(seeded(seed), 'rb');
+      step(g, HIKE, DT);
+      step(g, HIKE, DT);
+      Object.assign(g, { phase: 'run', runT: 1, level });
+      g.ball.held = 'wr';
+      for (const d of g.defs) d.y = 5;
+      Object.assign(g.fs, { x: g.wr.x + 1.4, y: g.wr.y });
+      step(g, { x: 0, y: 1, action: true }, DT);
+      n += g.broken;
+    }
+    return n / 400;
+  };
+  const early = beaten(0);
+  const late = beaten(1);
+  assert.ok(early > 0.8 && early < 1, `early ${early}`);
+  assert.ok(late > 0.55 && late < early - 0.1, `late ${late}`);
 });
 
 test('the quarterback hands it over, or tosses it if you wait', () => {

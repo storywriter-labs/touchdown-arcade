@@ -39,6 +39,12 @@ const LEAP_COOLDOWN = 0.5;
 const REACH = 1.4;
 const LEAP_REACH = 2.5;
 const CB_REACH = 1.2;
+// How hard it is to get away as a running back. 'holds' is the chance a tackler stays with
+// you through a juke, and 'learns' adds to it by the last play. 'faster' is extra speed for
+// every defender, in yards a second.
+export const RUSH = { holds: 0.1, learns: 0.2, faster: 0.2 };
+// Seconds the offense waits before the snap when you're the cornerback. It's never the same twice.
+export const SNAP_WAIT = { min: 1.2, max: 3.8 };
 const ROOM = 1.2; // how close a blocker may get to his own runner
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -104,6 +110,7 @@ export function nextPlay(g) {
     g.route = ROUTES[Math.floor(g.rng() * ROUTES.length)];
     g.inside = -side;
     g.wrJuked = false;
+    g.snapIn = SNAP_WAIT.min + g.rng() * (SNAP_WAIT.max - SNAP_WAIT.min);
   }
   if (g.mode === 'rb') setUpRun(g, side);
   g.phase = 'presnap';
@@ -114,7 +121,7 @@ export function nextPlay(g) {
 function setUpRun(g, side) {
   const mid = FIELD.W / 2;
   const { los, level, rng } = g;
-  const man = (id, x, y, speed, read) => ({ id, x, y, vx: 0, vy: 0, stun: 0, leap: 0, speed, read, eng: false });
+  const man = (id, x, y, speed, read) => ({ id, x, y, vx: 0, vy: 0, stun: 0, leap: 0, speed: speed + RUSH.faster, read, eng: false });
   g.wr.x = mid;
   g.wr.y = los - 7.5;
   g.qb.y = los - 4.2;
@@ -299,7 +306,9 @@ export function step(g, input, dt) {
     return;
   }
   if (g.phase === 'presnap') {
-    if (input.action) {
+    // The other team snaps the ball when you play cornerback, so your button does nothing yet.
+    if (g.mode === 'cb') g.snapIn -= dt;
+    if (g.mode === 'cb' ? g.snapIn <= 0 : input.action) {
       g.phase = g.mode === 'rb' ? 'handoff' : 'route';
       g.events.push('snap');
     }
@@ -420,7 +429,10 @@ function juke(g, who, foes, ix) {
   who.juke = 0.35;
   who.jukeCd = 1.4;
   let near = foes[0];
-  for (const d of foes) if (dist(who, d) < dist(who, near)) near = d;
+  for (const d of foes) {
+    d.wise = false; // everyone can fall for a new juke
+    if (dist(who, d) < dist(who, near)) near = d;
+  }
   // Running mostly straight ahead, you cut away from him. A thumbstick is never perfectly straight.
   const dir = Math.abs(ix) > 0.35 ? Math.sign(ix) : who.x < near.x ? -1 : 1;
   who.vx += dir * 5;
@@ -599,6 +611,12 @@ function runBack(g, ix, action, dt) {
   }
 }
 
+// Running backs only: each tackler gets one chance per juke to see it coming.
+function staysWithYou(g, p) {
+  if (g.mode === 'rb') p.wise = g.rng() < RUSH.holds + g.level * RUSH.learns;
+  return p.wise;
+}
+
 // Ends the play on a touchdown, a step out of bounds or a tackle.
 function checkTackles(g, reach) {
   const { wr } = g;
@@ -607,7 +625,7 @@ function checkTackles(g, reach) {
   for (const p of g.defs) {
     if (p.stun > 0) continue;
     const d = dist(wr, p);
-    if (d < 1.8 && wr.juke > 0 && !p.eng) {
+    if (d < 1.8 && wr.juke > 0 && !p.eng && !p.wise && !staysWithYou(g, p)) {
       p.stun = 1.1;
       g.broken += 1;
       g.brokenNow += 1;

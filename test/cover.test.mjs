@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, separation, FIELD, PLAYS_PER_GAME, COVER_POINTS } from '../src/sim.js';
+import { createGame, step, separation, FIELD, PLAYS_PER_GAME, COVER_POINTS, SNAP_WAIT } from '../src/sim.js';
 import { seeded } from './seeded.mjs';
 
 const DT = 1 / 60;
-const HIKE = { x: 0, y: 0, action: true };
+const NEXT = { x: 0, y: 0, action: true };
 const STILL = { x: 0, y: 0, action: false };
 const LIVE = ['route', 'air', 'run', 'return'];
 
@@ -19,7 +19,7 @@ const toward = (g, x, y) => {
 function skilled() {
   const seen = [];
   return (g) => {
-    if (!LIVE.includes(g.phase)) { seen.length = 0; return HIKE; }
+    if (!LIVE.includes(g.phase)) { seen.length = 0; return NEXT; }
     seen.push({ ...g.wr });
     if (seen.length > 15) seen.shift();
     const wr = seen[0];
@@ -39,7 +39,7 @@ function skilled() {
     return { x, y: -1, action: !!near && near.m < 1.7 };
   };
 }
-const idle = () => (g) => (LIVE.includes(g.phase) ? STILL : HIKE);
+const idle = () => (g) => (LIVE.includes(g.phase) ? STILL : NEXT);
 // Runs straight at the receiver and mashes the button.
 const masher = () => (g) => ({ ...toward(g, g.wr.x, g.wr.y), action: Math.floor(g.t * 60) % 8 === 0 });
 
@@ -52,7 +52,7 @@ function play(makeBot, n) {
   for (let i = 0; i < n; i++) {
     const g = createGame(seeded(i + 1), 'cb');
     const bot = makeBot();
-    step(g, HIKE, DT);
+    step(g, NEXT, DT);
     let guard = 0;
     while (g.phase !== 'gameover') {
       step(g, bot(g), DT);
@@ -88,11 +88,29 @@ test('tight coverage beats mashing, and mashing beats standing still', () => {
 
 const started = (seed = 1) => {
   const g = createGame(seeded(seed), 'cb');
-  step(g, HIKE, DT);
-  step(g, HIKE, DT);
+  step(g, NEXT, DT);
+  for (let t = 0; t < SNAP_WAIT.max + 0.1 && g.phase === 'presnap'; t += DT) step(g, STILL, DT);
   assert.equal(g.phase, 'route');
   return g;
 };
+
+test('the other team decides when to snap, and pressing the button changes nothing', () => {
+  const wait = (seed, input) => {
+    const g = createGame(seeded(seed), 'cb');
+    step(g, NEXT, DT);
+    let t = 0;
+    for (; g.phase === 'presnap' && t < 10; t += DT) step(g, input, DT);
+    assert.equal(g.phase, 'route');
+    return t;
+  };
+  const waits = [];
+  for (let seed = 1; seed <= 50; seed++) {
+    waits.push(wait(seed, STILL));
+    assert.equal(wait(seed, NEXT), waits.at(-1));
+  }
+  assert.ok(Math.min(...waits) >= SNAP_WAIT.min - DT && Math.max(...waits) <= SNAP_WAIT.max + DT);
+  assert.ok(Math.max(...waits) - Math.min(...waits) > 1.5, 'the wait varies');
+});
 
 test('you control the cornerback and the computer runs the receiver', () => {
   const g = started();
