@@ -255,7 +255,10 @@ function setPaused(v) {
   $('pause').classList.toggle('hide', !paused);
   keys.clear();
   dropStick();
-  if (paused) unlock();
+  if (paused) {
+    unlock();
+    audio.sleep();
+  } else if (!document.hidden) audio.wake();
 }
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') return setPaused(!paused);
@@ -267,7 +270,16 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { if (!TEST) setPaused(true); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && !TEST) setPaused(true); });
+// Leaving for another app or tab pauses the play and always stops the sound, even on the menus.
+function leave() {
+  if (!TEST) setPaused(true);
+  audio.sleep();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leave();
+  else if (!paused) audio.wake();
+});
+addEventListener('pagehide', leave);
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && inGame() && !paused) setPaused(true);
 });
@@ -349,7 +361,7 @@ $('change').onclick = () => {
   $('over').classList.add('hide');
   $('title').classList.remove('hide');
 };
-$('resume').onclick = () => { audio.start(); setPaused(false); lock(); };
+$('resume').onclick = () => { setPaused(false); lock(); };
 document.querySelectorAll('.quit').forEach((b) => { b.onclick = () => window.close(); });
 
 function readInput() {

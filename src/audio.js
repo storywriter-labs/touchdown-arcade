@@ -11,13 +11,17 @@ export function createAudio() {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return b;
   }
+  // On an iPad, 'playback' is heard even in silent mode, but may also carry on in the background.
+  // So only ask for it while the game is being played.
+  function session(type) {
+    if (navigator.audioSession) navigator.audioSession.type = type;
+  }
   function start() {
+    session('playback');
     if (ac) {
       if (ac.state !== 'running') ac.resume();
       return;
     }
-    // On an iPad, play even when the silent switch is on, like other games do.
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
     ac = new AudioContext();
     master = ac.createGain();
     master.gain.value = muted ? 0 : 0.7;
@@ -84,6 +88,12 @@ export function createAudio() {
   };
   return {
     start,
+    // Sound runs apart from the page, so it carries on in the background unless it's stopped.
+    sleep() {
+      if (ac) ac.suspend();
+      session('ambient');
+    },
+    wake() { if (ac) start(); },
     play(name) { if (ac && sounds[name]) sounds[name](); },
     crowd(level) { if (ac) crowdGain.gain.setTargetAtTime(0.04 + level * 0.4, ac.currentTime, 0.25); },
     toggle() {
