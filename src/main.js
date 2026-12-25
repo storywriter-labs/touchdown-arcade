@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { version } from '../package.json';
 import { createGame, resetGame, step, separation, FIELD, PLAYS_PER_GAME, LONG_RUN } from './sim.js';
 import { createWorld } from './world.js';
 import { createPlayer, animatePlayer } from './player.js';
@@ -7,6 +8,7 @@ import { createSharpness } from './sharpness.js';
 import { TEAMS, findTeam, pickOpponent } from './teams.js';
 
 const $ = (id) => document.getElementById(id);
+$('version').textContent = `Version ${version}`;
 const W = FIELD.W;
 const TEST = location.hash === '#test';
 // iPads and phones. The Windows app always keeps its mouse controls and Quit button.
