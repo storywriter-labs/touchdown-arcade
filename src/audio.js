@@ -13,9 +13,11 @@ export function createAudio() {
   }
   function start() {
     if (ac) {
-      if (ac.state === 'suspended') ac.resume();
+      if (ac.state !== 'running') ac.resume();
       return;
     }
+    // On an iPad, play even when the silent switch is on, like other games do.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
     ac = new AudioContext();
     master = ac.createGain();
     master.gain.value = muted ? 0 : 0.7;

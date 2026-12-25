@@ -2,6 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Touchdown">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
 <title>Touchdown Arcade</title>
 <style>
@@ -44,12 +52,54 @@
   .pick button[aria-pressed="true"] { border-color: #fff; background: #ffffff2b; }
   .pick i { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); border: 2px solid #fff; }
   #big { font-size: 96px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+
+  /* Touch screens */
+  #touch, #pausebtn, .touchonly { display: none; }
+  .touch { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  .touch, .touch #touch { touch-action: none; }
+  .touch .quit, .touch .mouseonly { display: none; }
+  .touch .touchonly { display: revert; }
+  .touch #touch { display: block; position: fixed; inset: 0; }
+  #stick { position: absolute; left: calc(110px + env(safe-area-inset-left)); top: calc(100% - 130px); width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; background: #0b121666; border: 3px solid #ffffff66; opacity: .7; pointer-events: none; }
+  #stick.held { opacity: 1; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: #ffffffcc; }
+  #act { position: absolute; right: calc(36px + env(safe-area-inset-right)); bottom: 54px; width: 140px; height: 140px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 25px; font-weight: 900; font-style: italic; color: #fff; background: var(--main); border: 4px solid #fff; box-shadow: 0 6px 24px #0008; pointer-events: none; }
+  #act:empty { opacity: .25; }
+  #act.down { transform: scale(.92); filter: brightness(1.5); }
+  .touch #pausebtn { display: block; position: fixed; left: calc(22px + env(safe-area-inset-left)); top: calc(22px + env(safe-area-inset-top)); width: 56px; height: 56px; padding: 0; color: #fff; background: #0b1216cc; font-size: 20px; letter-spacing: 2px; }
+  .touch #replay { left: calc(94px + env(safe-area-inset-left)); top: calc(30px + env(safe-area-inset-top)); }
+  .touch #pip { top: calc(22px + env(safe-area-inset-top)); right: calc(22px + env(safe-area-inset-right)); }
+  .touch #result { pointer-events: none; }
+  @media (orientation: portrait) {
+    .touch #stick { top: calc(100% - 260px); }
+    .touch #act { bottom: 190px; }
+  }
+  /* Phones on their side */
+  @media (max-height: 500px) {
+    .touch .screen { gap: 9px; padding-left: calc(24px + env(safe-area-inset-left)); }
+    .touch .screen h1 { font-size: 34px; }
+    .touch .screen h1 br, .touch .screen table { display: none; }
+    .touch .screen p { font-size: 14px; max-width: 400px; }
+    .touch .pick button { font-size: 15px; padding: 4px 12px 4px 8px; }
+    .touch .pick i { width: 22px; height: 22px; }
+    .touch button { font-size: 18px; padding: 10px 22px; }
+    .touch #big { font-size: 56px; }
+    .touch #bug { bottom: 8px; transform: translateX(-50%) scale(.72); transform-origin: bottom; }
+    .touch #prompt { bottom: 58px; font-size: 14px; padding: 5px 12px; }
+    .touch #result { min-width: 0; padding: 8px 28px 8px calc(24px + env(safe-area-inset-left)); }
+    .touch #result h2 { font-size: 26px; }
+    .touch #result p { font-size: 14px; }
+    .touch #act { width: 104px; height: 104px; font-size: 19px; bottom: 34px; }
+    .touch #stick { top: calc(100% - 95px); transform: scale(.85); }
+  }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 
 <div id="hud" class="hide">
+  <div id="touch"><div id="stick"><div id="knob"></div></div><div id="act"></div></div>
+  <button id="pausebtn" aria-label="Pause">II</button>
   <div id="pocket">QB throws on his own in <i><span id="pocketbar"></span></i></div>
   <div id="pip"><span id="pipname">QB cam</span></div>
   <div id="replay" class="hide">REPLAY</div>
@@ -71,11 +121,13 @@
   <div class="row pick" id="modes" role="group" aria-label="Pick your position"></div>
   <p id="matchup"></p>
   <table>
-    <tr><td>W A S D</td><td>Run (arrow keys work too)</td></tr>
-    <tr id="lookhelp"><td>Mouse</td><td>Look around</td></tr>
-    <tr><td>Click or Space</td><td><span id="clickhelp"></span></td></tr>
-    <tr><td>Esc</td><td>Pause</td></tr>
-    <tr><td>M / F11</td><td>Sound / full screen</td></tr>
+    <tr class="touchonly"><td>Left thumb</td><td>Run</td></tr>
+    <tr class="touchonly"><td>Right thumb</td><td><span class="clickhelp"></span></td></tr>
+    <tr class="mouseonly"><td>W A S D</td><td>Run (arrow keys work too)</td></tr>
+    <tr id="lookhelp" class="mouseonly"><td>Mouse</td><td>Look around</td></tr>
+    <tr class="mouseonly"><td>Click or Space</td><td><span class="clickhelp"></span></td></tr>
+    <tr class="mouseonly"><td>Esc</td><td>Pause</td></tr>
+    <tr class="mouseonly"><td>M / F11</td><td>Sound / full screen</td></tr>
   </table>
   <div class="row"><button id="go">Play</button></div>
 </div>
@@ -89,7 +141,7 @@
 
 <div id="pause" class="screen hide">
   <h1>PAUSED</h1>
-  <div class="row"><button id="resume">Resume</button><button class="alt quit">Quit</button></div>
+  <div class="row"><button id="resume">Resume</button><button id="soundbtn" class="alt touchonly">Sound on</button><button class="alt quit">Quit</button></div>
 </div>
 
 <script src="game.js"></script>

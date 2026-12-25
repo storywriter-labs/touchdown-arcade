@@ -8,6 +8,8 @@ import { TEAMS, findTeam, pickOpponent } from './teams.js';
 const $ = (id) => document.getElementById(id);
 const W = FIELD.W;
 const TEST = location.hash === '#test';
+const TOUCH = matchMedia('(pointer: coarse)').matches; // iPads and phones
+document.body.classList.toggle('touch', TOUCH);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
 
@@ -39,7 +41,8 @@ const carrier = (S) => (S.held === 'cb' ? S.cb : S.wr);
 
 // ---------- scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+let sharpness = Math.min(devicePixelRatio, TOUCH ? 1.5 : 2);
+renderer.setPixelRatio(sharpness);
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -185,7 +188,7 @@ function dressUp() {
   $('who').textContent = `${team.city} ${team.numbers[g.mode]}`;
   const P = POSITIONS[g.mode];
   $('matchup').textContent = `You're ${team.city}'s ${P.name.toLowerCase()}, number ${team.numbers[g.mode]}, playing ${them.city}. ${P.goal} You get ${PLAYS_PER_GAME} plays.`;
-  $('clickhelp').textContent = P.help;
+  for (const e of document.querySelectorAll('.clickhelp')) e.textContent = P.help;
   $('lookhelp').classList.toggle('hide', covering());
   $('statname').textContent = P.stat;
   $('yardname').textContent = P.yards || 'Yards';
@@ -235,20 +238,24 @@ let pressed = false;
 let yaw = 0;
 let pitch = 0;
 let steerYaw = 0;
-let steerKeys = 0;
+let steerDir = null; // which way you were steering when steerYaw was set
 let paused = false;
 
 const inGame = () => g.phase !== 'title' && g.phase !== 'gameover';
 function lock() {
-  if (TEST) return;
+  if (TEST || TOUCH || !$('view').requestPointerLock) return;
   const p = $('view').requestPointerLock();
   if (p && p.catch) p.catch(() => {});
+}
+function unlock() {
+  if (document.pointerLockElement) document.exitPointerLock();
 }
 function setPaused(v) {
   paused = v && inGame();
   $('pause').classList.toggle('hide', !paused);
   keys.clear();
-  if (paused) document.exitPointerLock();
+  dropStick();
+  if (paused) unlock();
 }
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') return setPaused(!paused);
@@ -260,11 +267,12 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { if (!TEST) setPaused(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !TEST) setPaused(true); });
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && inGame() && !paused) setPaused(true);
 });
 $('view').addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || paused || !inGame()) return;
+  if (TOUCH || e.button !== 0 || paused || !inGame()) return;
   if (!document.pointerLockElement) lock();
   pressed = true;
 });
@@ -274,6 +282,57 @@ addEventListener('mousemove', (e) => {
   if (!covering()) yaw = clamp(yaw - e.movementX * 0.0022, -1.9, 1.9);
   pitch = clamp(pitch + e.movementY * 0.0016, -0.25, 0.45);
 });
+
+// Touch: a thumbstick appears wherever the left thumb lands, and the whole right side is the button.
+const STICK = 56; // how far the knob moves, in pixels
+const stick = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
+function drawStick() {
+  const held = stick.id !== null;
+  $('stick').style.left = held ? `${stick.cx}px` : '';
+  $('stick').style.top = held ? `${stick.cy}px` : '';
+  $('stick').classList.toggle('held', held);
+  $('knob').style.transform = `translate(${stick.x * STICK}px, ${-stick.y * STICK}px)`;
+}
+function dropStick() {
+  Object.assign(stick, { id: null, x: 0, y: 0 });
+  drawStick();
+}
+function moveStick(e) {
+  let dx = e.clientX - stick.cx;
+  let dy = e.clientY - stick.cy;
+  const d = Math.hypot(dx, dy);
+  if (d > STICK) {
+    // Drag the stick along, so turning back works right away.
+    stick.cx += dx * (1 - STICK / d);
+    stick.cy += dy * (1 - STICK / d);
+    dx *= STICK / d;
+    dy *= STICK / d;
+  }
+  stick.x = dx / STICK;
+  stick.y = -dy / STICK;
+  drawStick();
+}
+if (TOUCH) {
+  const pad = $('touch');
+  pad.addEventListener('pointerdown', (e) => {
+    if (paused || !inGame()) return;
+    if (e.clientX < innerWidth / 2) {
+      if (stick.id !== null) return;
+      Object.assign(stick, { id: e.pointerId, cx: e.clientX, cy: e.clientY });
+      moveStick(e);
+    } else {
+      pressed = true;
+      $('act').classList.add('down');
+      setTimeout(() => $('act').classList.remove('down'), 120);
+    }
+  });
+  addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) moveStick(e); });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (e.pointerId === stick.id) dropStick(); });
+  // Keep Safari from zooming or scrolling the page.
+  for (const type of ['gesturestart', 'touchmove']) document.addEventListener(type, (e) => { if (type === 'gesturestart' || inGame()) e.preventDefault(); }, { passive: false });
+  $('pausebtn').onclick = () => setPaused(true);
+}
+$('soundbtn').onclick = () => { $('soundbtn').textContent = audio.toggle() ? 'Sound off' : 'Sound on'; };
 function startGame() {
   audio.start();
   lock();
@@ -290,18 +349,28 @@ $('change').onclick = () => {
   $('over').classList.add('hide');
   $('title').classList.remove('hide');
 };
-$('resume').onclick = () => { setPaused(false); lock(); };
+$('resume').onclick = () => { audio.start(); setPaused(false); lock(); };
 document.querySelectorAll('.quit').forEach((b) => { b.onclick = () => window.close(); });
 
 function readInput() {
   const k = (...c) => (c.some((x) => keys.has(x)) ? 1 : 0);
-  const rx = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
-  const fy = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
-  // Movement follows where the camera is looking. When it turns by itself, keys you are
-  // already holding keep their direction until you change them, so you never veer off.
-  const held = rx * 3 + fy;
-  if (!covering() || held !== steerKeys) steerYaw = yaw;
-  steerKeys = held;
+  let rx = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
+  let fy = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
+  const push = Math.hypot(stick.x, stick.y);
+  if (push > 0.2) {
+    // Full speed well before the edge.
+    const s = Math.min(1, push / 0.7) / push;
+    rx = stick.x * s;
+    fy = stick.y * s;
+  }
+  // Movement follows where the camera is looking. When it turns by itself, you keep
+  // going the way you were until you steer somewhere new, so you never veer off.
+  const now = rx || fy ? Math.atan2(rx, fy) : null;
+  const same = now !== null && steerDir !== null && Math.cos(now - steerDir) > 0.8;
+  if (!covering() || !same) {
+    steerYaw = yaw;
+    steerDir = now;
+  }
   const s = Math.sin(steerYaw);
   const c = Math.cos(steerYaw);
   const out = { x: rx * c - fy * s, y: fy * c + rx * s, action: pressed };
@@ -331,7 +400,7 @@ function newPlayView() {
   trailPts = [];
   keyMoment = 0;
   yaw = steerYaw = covering() ? Math.PI : 0;
-  steerKeys = 0;
+  steerDir = null;
   pitch = 0;
   for (const m of everyone()) m.cur.tip = 0;
   wrM.heading = qbM.heading = 0;
@@ -656,8 +725,14 @@ const COVER_PROMPTS = {
   return: 'You got it! Run it back',
   dead: 'Next play',
 };
+// What the touch button does right now
+const BUTTON = { presnap: 'HIKE', route: 'THROW', air: 'LEAP', handoff: '', run: 'JUKE', return: 'JUKE', dead: 'NEXT' };
+const COVER_BUTTON = { presnap: 'START', route: '', run: 'DIVE' };
 let lastPrompt = '';
 function hud() {
+  const label = (covering() ? COVER_BUTTON[g.phase] : undefined) ?? BUTTON[g.phase] ?? '';
+  if ($('act').textContent !== label) $('act').textContent = label;
+
   $('score').textContent = g.score;
   $('play').textContent = `${g.play}/${PLAYS_PER_GAME}`;
   $('stat').textContent = rushing() ? g.broken : covering() ? g.stops : g.catches;
@@ -666,7 +741,7 @@ function hud() {
   const last = g.phase === 'dead' && g.play === PLAYS_PER_GAME ? 'See your final score' : (covering() ? COVER_PROMPTS : PROMPTS)[g.phase] || '';
   if (last !== lastPrompt) {
     lastPrompt = last;
-    $('prompt').innerHTML = `<kbd>${g.phase === 'handoff' || g.phase === 'return' || (covering() && g.phase === 'route') ? 'W A S D' : 'Click'}</kbd>`;
+    $('prompt').innerHTML = `<kbd>${g.phase === 'handoff' || g.phase === 'return' || (covering() && g.phase === 'route') ? (TOUCH ? 'Left thumb' : 'W A S D') : TOUCH ? 'Tap' : 'Click'}</kbd>`;
     $('prompt').append(last);
   }
   $('pocket').classList.toggle('hide', g.phase !== 'route' || covering());
@@ -713,7 +788,7 @@ function handleEvents() {
     if (e === 'touchdown') popConfetti(you(g).x - W / 2, -you(g).y);
     if (g.result && e === g.result.kind) showResult();
     if (e === 'gameover') {
-      document.exitPointerLock();
+      unlock();
       replay = null;
       g.ball.held = covering() ? 'cb' : 'wr';
       camReady = false;
@@ -813,9 +888,23 @@ if (TEST) {
   window.__game = { g, bot: null, separation, startGame, setTeam, setMode, tick(dt = 1 / 30, draw = true) { t += dt; frame(dt, t, draw); } };
 } else {
   let last = performance.now();
+  let slow = 0;
+  // On touch devices, trade a little sharpness for speed when frames come too slowly.
+  const keepUp = (real) => {
+    slow = Math.max(0, slow + (real > 0.024 ? 1 : -1));
+    if (slow < 60 || sharpness <= 1) return;
+    slow = 0;
+    sharpness = Math.max(1, sharpness - 0.25);
+    renderer.setPixelRatio(sharpness);
+    resize();
+  };
   renderer.setAnimationLoop((now) => {
     const real = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     frame(real, now / 1000);
+    if (TOUCH && !paused) keepUp(real);
   });
 }
+
+// On the web, keep a copy so it also plays without internet.
+if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

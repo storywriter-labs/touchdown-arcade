@@ -1,6 +1,6 @@
 # Touchdown Arcade
 
-Pick your team and your position, then head for the end zone as a wide receiver or a running back, or stop the other team as a cornerback. It's a 3D game for Windows.
+Pick your team and your position, then head for the end zone as a wide receiver or a running back, or stop the other team as a cornerback. It's a 3D game for iPad, phones and Windows.
 
 ![Title screen](docs/title.png)
 
@@ -18,7 +18,13 @@ Pick your team and your position, then head for the end zone as a wide receiver 
 | **Take it to the house** | **Watch the replay** |
 | ![Touchdown](docs/touchdown.png) | ![Instant replay](docs/replay.png) |
 
-## Download
+## Play on an iPad or phone
+
+Open [storywriter-labs.github.io/touchdown-arcade](https://storywriter-labs.github.io/touchdown-arcade/) and hold the screen sideways. On an iPad or iPhone, tap **Share**, then **Add to Home Screen** to play it full screen. After the first visit it also works without internet.
+
+Run with your left thumb and tap the right side for everything else. The big button shows what a tap does.
+
+## Download for Windows
 
 Get `TouchdownArcade-Setup.exe` from the [latest release](https://github.com/storywriter-labs/touchdown-arcade/releases/latest) and run it.
 
@@ -110,6 +116,7 @@ npm run screenshots  # replays a game and retakes the pictures (needs Chrome)
 | `src/player.js` | The players and how they move |
 | `src/world.js` | The stadium |
 | `src/audio.js` | Sound |
+| `app/` | The web page, and `sw.js`, which lets it play without internet |
 | `electron/main.cjs` | The Windows app window |
 
 This game isn't connected to any real league, team or player.
