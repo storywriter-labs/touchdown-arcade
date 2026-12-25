@@ -777,6 +777,29 @@ function showResult() {
 // ---------- events ----------
 let hype = 0.1;
 const HYPE = { handoff: 0.35, throw: 0.35, catch: 0.7, broke: 0.8, touchdown: 1.2, tackle: 0.45, 'catch-out': 0.45, steal: 1, return: 0.7, allowed: 0.12, interception: 0.15, breakup: 0.2, incomplete: 0.12, snap: 0.22 };
+function finalStats() {
+  if (rushing()) return [['Broken tackles', g.broken], ['Yards', g.yards], ['Touchdowns', g.touchdowns]];
+  if (covering()) return [['Stops', `${g.stops}/${PLAYS_PER_GAME}`], ['Interceptions', g.picks], ['Yards allowed', g.yards], ['TDs allowed', g.touchdowns]];
+  return [['Catches', `${g.catches}/${PLAYS_PER_GAME}`], ['Yards', g.yards], ['Touchdowns', g.touchdowns]];
+}
+function showFinal(oldBest) {
+  $('big').textContent = g.score;
+  $('stats').replaceChildren(...finalStats().map(([name, value]) => {
+    const cell = document.createElement('div');
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = name;
+    dd.textContent = value;
+    cell.append(dt, dd);
+    return cell;
+  }));
+  // A new best is already the big number, so show the one it beat instead.
+  const record = g.score > oldBest;
+  $('record').classList.toggle('new', record);
+  $('record').classList.toggle('hide', !best);
+  $('recordname').textContent = record ? (oldBest ? 'New best score! Old best' : 'New best score!') : `Best as ${POSITIONS[g.mode].name.toLowerCase()}`;
+  $('recordscore').textContent = record ? oldBest || '' : best;
+}
 function handleEvents() {
   for (const e of g.events.splice(0)) {
     audio.play(e);
@@ -792,13 +815,12 @@ function handleEvents() {
       replay = null;
       g.ball.held = covering() ? 'cb' : 'wr';
       camReady = false;
-      const record = g.score > best;
+      const oldBest = best;
       best = Math.max(best, g.score);
       localStorage.setItem(POSITIONS[g.mode].bestKey, best);
       $('hud').classList.add('hide');
       $('over').classList.remove('hide');
-      $('big').textContent = g.score;
-      $('sum').textContent = `${rushing() ? `${PLAYS_PER_GAME} runs` : covering() ? `${g.stops} of ${PLAYS_PER_GAME} stopped, ${g.picks} intercepted` : `${g.catches} of ${PLAYS_PER_GAME} caught`}, ${g.yards} yards${covering() ? ' allowed' : ''}, ${g.touchdowns} touchdown${g.touchdowns === 1 ? '' : 's'}${covering() ? ' scored' : ''}.${record ? ' New best score!' : ` Best: ${best}.`}`;
+      showFinal(oldBest);
     }
   }
 }
