@@ -73,6 +73,10 @@ export function createAudio() {
     'catch-out': whistle,
     incomplete: whistle,
     breakup: () => { burst(350, 0.15, 0.9); whistle(); },
+    dive: () => burst(700, 0.16, 0.3, 'bandpass'),
+    steal: () => { burst(350, 0.14, 1); [523, 784, 1047].forEach((f, i) => tone(f, i * 0.08, 0.12, 0.08)); },
+    return: () => { burst(220, 0.25, 1.2); whistle(); },
+    allowed: () => { tone(220, 0, 0.25, 0.1, 'sawtooth'); tone(165, 0.22, 0.45, 0.1, 'sawtooth'); },
     interception: () => { tone(220, 0, 0.25, 0.1, 'sawtooth'); tone(165, 0.22, 0.45, 0.1, 'sawtooth'); },
     touchdown: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.13, i === 5 ? 0.5 : 0.12, 0.09)),
   };

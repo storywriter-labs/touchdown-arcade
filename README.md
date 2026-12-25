@@ -1,6 +1,6 @@
 # Touchdown Arcade
 
-Pick your team and your position, then head for the end zone as a wide receiver or a running back. It's a 3D game for Windows.
+Pick your team and your position, then head for the end zone as a wide receiver or a running back, or stop the other team as a cornerback. It's a 3D game for Windows.
 
 ![Title screen](docs/title.png)
 
@@ -13,6 +13,8 @@ Pick your team and your position, then head for the end zone as a wide receiver 
 | ![Running a route](docs/route.png) | ![Leaping catch](docs/leap.png) |
 | **Run through the gap** | **Juke the linebacker** |
 | ![Running back heading for the gap](docs/rb-gap.png) | ![A linebacker missing the tackle](docs/rb-juke.png) |
+| **Cover the receiver** | **Knock it down or take it away** |
+| ![Cornerback covering a receiver](docs/cb-cover.png) | ![Cornerback leaping for the ball](docs/cb-leap.png) |
 | **Take it to the house** | **Watch the replay** |
 | ![Touchdown](docs/touchdown.png) | ![Instant replay](docs/replay.png) |
 
@@ -26,7 +28,7 @@ Windows may say it doesn't recognize the app, because the installer isn't signed
 
 Pick Philadelphia or Buffalo on the title screen. You play against the other one, and the game remembers your team.
 
-You get 10 plays, and the defense gets better each time. Each position keeps its own best score.
+You get 10 plays, and the other team gets better each time. Each position keeps its own best score.
 
 ### Wide receiver
 
@@ -43,13 +45,21 @@ You get 10 plays, and the defense gets better each time. Each position keeps its
 3. **Juke** when a defender gets close. Time it right and he misses you.
 4. **Run** for the end zone.
 
+### Cornerback
+
+1. **Start the play**, then **stay close** to the receiver. The ring under him is green when he's covered and red when he's open.
+2. **Turn and run with him.** The camera turns by itself. Keys you're holding keep you going the same way until you change them.
+3. **Run to the ring** when the ball is thrown and **leap** when it turns green.
+4. **Run it back** if you intercept it. Juke anyone who gets close.
+5. **Dive** to tackle him if he makes the catch. If you miss, you're on the ground for a moment.
+
 ### Controls
 
 | Control | What it does |
 | --- | --- |
 | W A S D or arrow keys | Run |
-| Mouse | Look around |
-| Click or Space | Hike, call for the ball, leap, juke |
+| Mouse | Look around (not as a cornerback) |
+| Click or Space | Hike, call for the ball, leap, juke, dive |
 | Esc | Pause |
 | M | Sound on or off |
 | F11 | Full screen |
@@ -69,6 +79,15 @@ You get 10 plays, and the defense gets better each time. Each position keeps its
 | Each broken tackle | 10 |
 | Run of 10 yards or more | 10 extra |
 | Touchdown | 50 extra |
+
+| Cornerback | Points |
+| --- | --- |
+| Incomplete pass | 20 |
+| Pass knocked down | 30 |
+| Interception | 60 |
+| Each yard you run it back | 1 |
+| Run it back for a touchdown | 50 extra |
+| Your tackle after a short catch | 12, minus the yards he gained |
 
 ## Build it
 

@@ -23,9 +23,19 @@ const POSITIONS = {
     help: 'Hike, juke',
     goal: 'Take the handoff, find the gap and juke past anyone in your way.',
   },
+  cb: {
+    name: 'Cornerback', stat: 'Stops', yards: 'Allowed', bestKey: 'touchdown-arcade-best-cb',
+    help: 'Start, leap, dive, juke',
+    goal: 'Stay close to the receiver, then knock the pass down or take it away.',
+  },
 };
-const g = createGame(Math.random, localStorage.getItem('touchdown-arcade-position') === 'rb' ? 'rb' : 'wr');
+const savedMode = localStorage.getItem('touchdown-arcade-position');
+const g = createGame(Math.random, Object.hasOwn(POSITIONS, savedMode) ? savedMode : 'wr');
 const rushing = () => g.mode === 'rb';
+const covering = () => g.mode === 'cb';
+// Your player, in the live game or in a recorded moment
+const you = (S) => (covering() ? S.cb : S.wr);
+const carrier = (S) => (S.held === 'cb' ? S.cb : S.wr);
 
 // ---------- scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
@@ -50,16 +60,20 @@ addEventListener('resize', resize);
 resize();
 
 // ---------- players ----------
-let wrM, cbM, fsM, qbM; // wrM is always the player you control
+let wrM, cbM, fsM, qbM; // you control cbM as a cornerback, and wrM otherwise
 let line = [];
 let extras = []; // only on running plays: two linebackers and a blocking receiver
 const everyone = () => [wrM, cbM, fsM, qbM, ...extras, ...line.map((l) => l.m)];
 function suitUp(us, them) {
   for (const p of everyone()) if (p) p.dispose();
-  wrM = createPlayer({ kit: us.home, number: us.numbers[g.mode], skin: 0x6b4128, bulk: 0.95 });
-  qbM = createPlayer({ kit: us.home, number: us.numbers.qb, skin: 0x7a4a2e, bulk: 1.05 });
-  cbM = createPlayer({ kit: them.away, number: them.numbers.cb, skin: 0x7d5034 });
-  fsM = createPlayer({ kit: them.away, number: them.numbers.fs, skin: 0xc58c66, bulk: 1.05 });
+  // As a cornerback, your team is on defense.
+  const [off, def] = covering() ? [them, us] : [us, them];
+  const offKit = covering() ? off.away : off.home;
+  const defKit = covering() ? def.home : def.away;
+  wrM = createPlayer({ kit: offKit, number: off.numbers[rushing() ? 'rb' : 'wr'], skin: 0x6b4128, bulk: 0.95 });
+  qbM = createPlayer({ kit: offKit, number: off.numbers.qb, skin: 0x7a4a2e, bulk: 1.05 });
+  cbM = createPlayer({ kit: defKit, number: def.numbers.cb, skin: 0x7d5034 });
+  fsM = createPlayer({ kit: defKit, number: def.numbers.fs, skin: 0xc58c66, bulk: 1.05 });
   cbM.heading = fsM.heading = Math.PI;
   extras = !rushing() ? [] : [
     createPlayer({ kit: them.away, number: them.numbers.lb0, skin: 0x6b4128, bulk: 1.2 }),
@@ -68,10 +82,10 @@ function suitUp(us, them) {
   ];
   line = [];
   for (let i = 0; i < 5; i++) {
-    line.push({ m: createPlayer({ kit: us.home, number: String(62 + i * 3), skin: i % 2 ? 0xd9a27c : 0x6b4128, bulk: 1.4 }), dx: (i - 2) * 1.6, off: true, i });
+    line.push({ m: createPlayer({ kit: offKit, number: String(62 + i * 3), skin: i % 2 ? 0xd9a27c : 0x6b4128, bulk: 1.4 }), dx: (i - 2) * 1.6, off: true, i });
   }
   for (let i = 0; i < 4; i++) {
-    const m = createPlayer({ kit: them.away, number: String(91 + i * 2), skin: i % 2 ? 0x6b4128 : 0xc58c66, bulk: 1.35 });
+    const m = createPlayer({ kit: defKit, number: String(91 + i * 2), skin: i % 2 ? 0x6b4128 : 0xc58c66, bulk: 1.35 });
     m.heading = Math.PI;
     line.push({ m, dx: (i - 1.5) * 1.9, off: false, i });
   }
@@ -172,7 +186,9 @@ function dressUp() {
   const P = POSITIONS[g.mode];
   $('matchup').textContent = `You're ${team.city}'s ${P.name.toLowerCase()}, number ${team.numbers[g.mode]}, playing ${them.city}. ${P.goal} You get ${PLAYS_PER_GAME} plays.`;
   $('clickhelp').textContent = P.help;
+  $('lookhelp').classList.toggle('hide', covering());
   $('statname').textContent = P.stat;
+  $('yardname').textContent = P.yards || 'Yards';
   best = Number(localStorage.getItem(P.bestKey)) || 0;
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.id === g.mode);
   for (const b of $('teams').children) b.setAttribute('aria-pressed', b.dataset.id === team.id);
@@ -218,6 +234,8 @@ const keys = new Set();
 let pressed = false;
 let yaw = 0;
 let pitch = 0;
+let steerYaw = 0;
+let steerKeys = 0;
 let paused = false;
 
 const inGame = () => g.phase !== 'title' && g.phase !== 'gameover';
@@ -252,7 +270,8 @@ $('view').addEventListener('mousedown', (e) => {
 });
 addEventListener('mousemove', (e) => {
   if (!document.pointerLockElement) return;
-  yaw = clamp(yaw - e.movementX * 0.0022, -1.9, 1.9);
+  // As a cornerback the camera turns by itself.
+  if (!covering()) yaw = clamp(yaw - e.movementX * 0.0022, -1.9, 1.9);
   pitch = clamp(pitch + e.movementY * 0.0016, -0.25, 0.45);
 });
 function startGame() {
@@ -278,9 +297,13 @@ function readInput() {
   const k = (...c) => (c.some((x) => keys.has(x)) ? 1 : 0);
   const rx = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
   const fy = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
-  // Movement follows where the camera is looking.
-  const s = Math.sin(yaw);
-  const c = Math.cos(yaw);
+  // Movement follows where the camera is looking. When it turns by itself, keys you are
+  // already holding keep their direction until you change them, so you never veer off.
+  const held = rx * 3 + fy;
+  if (!covering() || held !== steerKeys) steerYaw = yaw;
+  steerKeys = held;
+  const s = Math.sin(steerYaw);
+  const c = Math.cos(steerYaw);
   const out = { x: rx * c - fy * s, y: fy * c + rx * s, action: pressed };
   pressed = false;
   return out;
@@ -291,13 +314,13 @@ let rec = [];
 let clock = 0;
 let keyMoment = 0;
 let replay = null;
-const copy = (p) => ({ x: p.x, y: p.y, vx: p.vx || 0, vy: p.vy || 0, leap: p.leap || 0, juke: p.juke || 0, stun: p.stun || 0, throwT: p.throwT, id: p.id, eng: p.eng, on: p.on, target: p.target });
+const copy = (p) => ({ x: p.x, y: p.y, vx: p.vx || 0, vy: p.vy || 0, leap: p.leap || 0, juke: p.juke || 0, stun: p.stun || 0, dive: p.dive || 0, throwT: p.throwT, id: p.id, eng: p.eng, on: p.on, target: p.target });
 function snapshot() {
   return {
     at: clock, phase: g.phase, t: g.t, deadT: g.deadT || 0, los: g.los, tackler: g.tackler,
     kind: g.result && g.result.kind, held: g.ball.held,
     wr: copy(g.wr), cb: copy(g.cb), fs: copy(g.fs), qb: copy(g.qb),
-    defs: g.defs.map(copy), blockers: g.blockers.map(copy), hole: g.hole,
+    defs: g.defs.map(copy), blockers: g.blockers.map(copy), chasers: g.chasers.map(copy), hole: g.hole,
     ball: { x: g.ball.x, y: g.ball.y, z: g.ball.z },
     pass: g.phase === 'air' ? { tx: g.pass.tx, ty: g.pass.ty, left: g.pass.T - g.pass.t } : null,
   };
@@ -307,7 +330,8 @@ function newPlayView() {
   replay = null;
   trailPts = [];
   keyMoment = 0;
-  yaw = 0;
+  yaw = steerYaw = covering() ? Math.PI : 0;
+  steerKeys = 0;
   pitch = 0;
   for (const m of everyone()) m.cur.tip = 0;
   wrM.heading = qbM.heading = 0;
@@ -325,8 +349,10 @@ const handR = new THREE.Vector3();
 function pose(S, dt) {
   const dead = S.phase === 'dead';
   const rush = S.blockers.length > 0;
-  // Only your player stands on the title screen.
-  for (const m of everyone()) m.root.visible = m === wrM || S.phase !== 'title';
+  // Only your player stands on the title screen. The same goes for a cornerback's final
+  // screen, where whoever chased him down would block the view.
+  const alone = S.phase === 'title' || (covering() && S.phase === 'gameover');
+  for (const m of everyone()) m.root.visible = m === (covering() ? cbM : wrM) || !alone;
   const downed = dead && S.kind === 'tackle';
   const near = (p, r) => S.pass && S.pass.left < 0.4 && Math.hypot(p.x - S.pass.tx, p.y - S.pass.ty) < r;
 
@@ -339,10 +365,12 @@ function pose(S, dt) {
   else if (S.phase === 'air') { move = near(S.wr, 4) ? 'reach' : 'run'; look = S.ball; }
   else if (S.phase === 'handoff') move = Math.hypot(S.wr.x - S.qb.x, S.wr.y - S.qb.y) < 2.5 ? 'carry' : 'run';
   else if (S.phase === 'run') move = S.wr.juke > 0 ? 'juke' : 'carry';
+  else if (S.wr.stun > 0) move = 'fall';
   else if (downed) move = 'fall';
-  else if (dead && S.kind === 'touchdown') { move = 'celebrate'; face = S.deadT * 2.5; }
+  else if (dead && S.kind === 'return') move = S.tackler === 'wr' ? 'dive' : 'run';
+  else if (dead && S.kind === (covering() ? 'allowed' : 'touchdown')) { move = 'celebrate'; face = S.deadT * 2.5; }
   else if (dead) move = S.held === 'wr' ? 'carry' : 'sad';
-  else if (S.phase === 'gameover') { move = g.touchdowns ? 'celebrate' : 'carry'; face = 0; }
+  else if (S.phase === 'gameover' && !covering()) { move = g.touchdowns ? 'celebrate' : 'carry'; face = 0; }
   animatePlayer(wrM, { ...S.wr, move, face, look, u: 1 - S.wr.leap / 0.5, hold: S.held === 'wr' }, dt, W);
 
   if (rush) poseRush(S, dt, downed);
@@ -380,13 +408,33 @@ function poseRush(S, dt, downed) {
   }, dt, W);
 }
 
-// Passing plays: the linemen are only for show.
+// You, as the cornerback, once the ball is snapped
+function poseYou(S, dead, downed) {
+  const { cb, wr } = S;
+  if (S.phase === 'gameover') return { move: g.touchdowns || g.picks ? 'celebrate' : 'carry', face: 0, look: null };
+  if (cb.leap > 0 && !dead) return { move: 'leap', face: null, look: S.ball };
+  if (cb.dive > 0 || (downed && S.tackler === 'cb')) return { move: 'dive', face: null, look: wr };
+  if (cb.stun > 0) return { move: 'fall', face: null, look: wr };
+  if (S.phase === 'return') return { move: cb.juke > 0 ? 'juke' : 'carry', face: null, look: null };
+  if (dead) {
+    if (S.kind === 'touchdown') return { move: 'celebrate', face: S.deadT * 2.5, look: null };
+    if (S.kind === 'return') return { move: S.tackler ? 'fall' : 'carry', face: null, look: null };
+    if (S.kind === 'breakup') return { move: 'celebrate', face: Math.PI, look: null };
+    return { move: S.kind === 'allowed' ? 'sad' : 'run', face: null, look: wr };
+  }
+  // Backpedal while he is still in front of you.
+  const backing = S.phase === 'route' && cb.y > wr.y + 1;
+  return { move: 'run', face: backing ? Math.PI : null, look: S.phase === 'air' ? S.ball : wr };
+}
+
+// Passing plays: the linemen are only for show, until you intercept one.
 function posePass(S, dt, dead, downed) {
   // Cornerback
   let move = 'run';
   let face = null;
   let look = S.wr;
-  if (S.phase === 'presnap' || S.phase === 'title') { move = 'stance'; face = Math.PI; }
+  if (S.phase === 'presnap' || S.phase === 'title') { move = 'stance'; face = S.phase === 'title' && covering() ? 0 : Math.PI; }
+  else if (covering()) ({ move, face, look } = poseYou(S, dead, downed));
   else if (S.phase === 'route' && S.t < 0.9) face = Math.PI;
   else if (S.cb.leap > 0) { move = 'leap'; look = S.ball; }
   else if (S.phase === 'air') look = S.ball;
@@ -394,7 +442,7 @@ function posePass(S, dt, dead, downed) {
   else if (S.cb.stun > 0) move = 'fall';
   else if (dead && S.kind === 'interception') move = 'carry';
   else if (dead && S.kind === 'touchdown') move = 'sad';
-  animatePlayer(cbM, { ...S.cb, move, face, look, u: 1 - S.cb.leap / 0.5 }, dt, W);
+  animatePlayer(cbM, { ...S.cb, move, face, look, u: 1 - S.cb.leap / 0.5, hold: S.held === 'cb' }, dt, W);
 
   // Safety
   move = 'run';
@@ -406,7 +454,10 @@ function posePass(S, dt, dead, downed) {
   // Quarterback
   const thr = S.qb.throwT;
   const qf = Math.atan2(-(S.wr.x - S.qb.x), S.wr.y - S.qb.y);
-  animatePlayer(qbM, {
+  if (S.chasers.length) {
+    const chase = (p) => (p.stun > 0 ? 'fall' : dead && S.tackler === p.id ? 'dive' : 'run');
+    S.chasers.forEach((p, i) => animatePlayer(i ? line[i - 1].m : qbM, { ...p, move: chase(p), face: null, look: S.cb }, dt, W));
+  } else animatePlayer(qbM, {
     ...S.qb, vx: 0, vy: S.phase === 'route' && S.t < 1.2 ? -2.4 : 0,
     move: thr >= 0 && thr < 0.5 ? 'throw' : thr >= 0 ? 'run' : 'drop', u: thr, face: S.phase === 'presnap' ? 0 : qf, look: S.wr,
   }, dt, W);
@@ -415,6 +466,7 @@ function posePass(S, dt, dead, downed) {
   const live = S.phase !== 'presnap' && S.phase !== 'title';
   const push = live ? Math.min(2.2, S.t * 0.6) : 0;
   for (const l of line) {
+    if (l.off && S.chasers.length) continue;
     const y = l.off ? S.los - 1 - push : S.los + 0.7 - Math.max(0, push - 0.5) * 0.95;
     const sway = live ? Math.sin(S.t * 3 + l.i * 2) * 0.25 : 0;
     animatePlayer(l.m, { x: W / 2 + l.dx + sway, y, vx: 0, vy: 0, move: live && !dead ? 'block' : dead ? 'run' : 'stance', face: l.off ? 0 : Math.PI }, dt, W);
@@ -433,10 +485,13 @@ function poseBall(S) {
   } else {
     ball.position.set(S.ball.x - W / 2, S.ball.z, -S.ball.y);
     // When he is there for it, the ball finishes in his hands, not at his belt.
-    if (S.pass && S.pass.left < 0.3 && Math.hypot(S.wr.x - S.pass.tx, S.wr.y - S.pass.ty) < (S.wr.leap > 0 ? 2.5 : 1.4)) {
-      wrM.root.updateWorldMatrix(true, true);
-      wrM.joints.L.elbow.localToWorld(handL.set(0, -0.36, 0));
-      wrM.joints.R.elbow.localToWorld(handR.set(0, -0.36, 0));
+    const gap = (p) => (S.pass ? Math.hypot(p.x - S.pass.tx, p.y - S.pass.ty) : 99);
+    const mine = covering() && S.cb.leap > 0 && gap(S.cb) < gap(S.wr);
+    const [who, M] = mine ? [S.cb, cbM] : [S.wr, wrM];
+    if (S.pass && S.pass.left < 0.3 && gap(who) < (who.leap > 0 ? 2.5 : 1.4)) {
+      M.root.updateWorldMatrix(true, true);
+      M.joints.L.elbow.localToWorld(handL.set(0, -0.36, 0));
+      M.joints.R.elbow.localToWorld(handR.set(0, -0.36, 0));
       ball.position.lerp(handL.add(handR).multiplyScalar(0.5), 1 - Math.max(0, S.pass.left) / 0.3);
     }
     dir.subVectors(ball.position, lastBall);
@@ -467,7 +522,7 @@ function poseBall(S) {
   arrow.position.z = -(S.los - 0.6);
   // On runs a ring marks your player, and it shows through anyone in the way.
   const carrying = S.blockers.length > 0 && (S.phase === 'presnap' || S.phase === 'handoff' || S.phase === 'run');
-  openRing.visible = S.phase === 'route' || carrying;
+  openRing.visible = S.phase === 'route' || carrying || (covering() && (S.phase === 'presnap' || S.phase === 'air' || S.phase === 'run'));
   openRing.material.depthTest = !carrying;
   if (carrying) {
     openRing.position.x = S.wr.x - W / 2;
@@ -477,7 +532,8 @@ function poseBall(S) {
     openRing.position.x = S.wr.x - W / 2;
     openRing.position.z = -S.wr.y;
     const d = Math.hypot(S.wr.x - S.cb.x, S.wr.y - S.cb.y);
-    openRing.material.color.setHex(d > 2.6 ? 0x44e07a : d > 1.6 ? 0xffd23e : 0xff4b4b);
+    const [far, close] = covering() ? [0xff4b4b, 0x44e07a] : [0x44e07a, 0xff4b4b];
+    openRing.material.color.setHex(covering() && S.phase === 'presnap' ? 0xffffff : d > 2.6 ? far : d > 1.6 ? 0xffd23e : close);
   }
   world.losLine.position.z = -S.los;
 }
@@ -489,14 +545,38 @@ const wantPos = new THREE.Vector3();
 const wantAim = new THREE.Vector3();
 let camReady = false;
 let shake = 0;
+// Turns the camera to keep the play in front of the cornerback.
+function coverYaw(S, dt) {
+  const { cb, wr } = S;
+  let x = wr.x;
+  let y = wr.y;
+  let want = null;
+  if (S.phase === 'return' || S.held === 'cb') want = Math.PI;
+  else if (S.phase === 'air') {
+    x = S.pass.tx;
+    y = S.pass.ty;
+  } else if (S.phase === 'route' || S.phase === 'run') {
+    // Look ahead of him as he draws level, so you turn and run with him.
+    const lead = 0.9 * clamp(1 - (cb.y - wr.y) / 3, 0, 1);
+    x += wr.vx * lead;
+    y += wr.vy * lead;
+  } else return;
+  // Too close to aim at without spinning, so hold still.
+  if (want === null && Math.hypot(x - cb.x, y - cb.y) < 2) return;
+  if (want === null) want = Math.atan2(-(x - cb.x), y - cb.y);
+  const turn = Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw));
+  yaw += clamp(turn * (1 - Math.exp(-6 * dt)), -4.5 * dt, 4.5 * dt);
+}
 function chaseCam(S, dt) {
-  const x = S.wr.x - W / 2;
-  const z = -S.wr.y;
+  if (covering()) coverYaw(S, dt);
+  const x = you(S).x - W / 2;
+  const z = -you(S).y;
   const air = S.phase === 'air';
   // Sit higher behind the running back to see over the linemen.
   const high = S.blockers.length > 0 && S.wr.y < S.los + 9;
-  const back = high ? 8 : air ? 8.5 : 7;
-  const up = (high ? 6.8 : air ? 4.8 : 3.5) + pitch * 8;
+  // Stay high behind the cornerback too, so he doesn't hide the receiver.
+  const back = high || covering() ? 8 : air ? 8.5 : 7;
+  const up = (high ? 6.8 : covering() ? 5.4 : air ? 4.8 : 3.5) + pitch * 8;
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
   wantPos.set(x - fx * back, Math.max(0.8, up), z - fz * back);
@@ -528,12 +608,12 @@ function replayCam(S, dt) {
   wantPos.set(bx + side * 9, 1.9, bz - 4 + (replay.t - replay.from) * 1.2);
   // On runs, look back from downfield and above so the linemen don't hide the runner.
   if (S.blockers.length) wantPos.set(bx + side * 7, 4.2, bz - 9);
-  wantAim.set(S.wr.x - W / 2, 1.5, -S.wr.y);
+  wantAim.set(carrier(S).x - W / 2, 1.5, -carrier(S).y);
   moveCam(dt, 8);
 }
 function titleCam(t, dt) {
-  const x = g.wr.x - W / 2;
-  const z = -g.wr.y;
+  const x = you(g).x - W / 2;
+  const z = -you(g).y;
   const a = Math.sin(t * 0.25) * 0.5 + 0.5;
   wantPos.set(x + Math.sin(a) * 4.2, 1.5, z - Math.cos(a) * 4.2);
   // Aim to one side so he stands clear of the words.
@@ -568,26 +648,42 @@ const PROMPTS = {
   run: 'Run for the end zone! Juke when they get close',
   dead: 'Next play',
 };
+const COVER_PROMPTS = {
+  presnap: 'Start the play',
+  route: 'Stay close to him. Green means covered',
+  air: 'Get to the ring. Leap when it turns green',
+  run: 'Tackle him! Dive when you get close',
+  return: 'You got it! Run it back',
+  dead: 'Next play',
+};
 let lastPrompt = '';
 function hud() {
   $('score').textContent = g.score;
   $('play').textContent = `${g.play}/${PLAYS_PER_GAME}`;
-  $('stat').textContent = rushing() ? g.broken : g.catches;
+  $('stat').textContent = rushing() ? g.broken : covering() ? g.stops : g.catches;
   $('yards').textContent = g.yards;
   $('best').textContent = Math.max(best, g.score);
-  const last = g.phase === 'dead' && g.play === PLAYS_PER_GAME ? 'See your final score' : PROMPTS[g.phase] || '';
+  const last = g.phase === 'dead' && g.play === PLAYS_PER_GAME ? 'See your final score' : (covering() ? COVER_PROMPTS : PROMPTS)[g.phase] || '';
   if (last !== lastPrompt) {
     lastPrompt = last;
-    $('prompt').innerHTML = `<kbd>${g.phase === 'handoff' ? 'W A S D' : 'Click'}</kbd>`;
+    $('prompt').innerHTML = `<kbd>${g.phase === 'handoff' || g.phase === 'return' || (covering() && g.phase === 'route') ? 'W A S D' : 'Click'}</kbd>`;
     $('prompt').append(last);
   }
-  $('pocket').classList.toggle('hide', g.phase !== 'route');
+  $('pocket').classList.toggle('hide', g.phase !== 'route' || covering());
   $('pocketbar').style.transform = `scaleX(${clamp(1 - g.t / 4.5, 0, 1)})`;
 }
 function showResult() {
   const r = g.result;
   const good = r.points > 0;
   $('result').className = good ? '' : 'bad';
+  if (covering()) {
+    const yds = (n) => `${n} yard${n === 1 ? '' : 's'}`;
+    $('rtext').textContent = r.kind === 'tackle' && good ? 'QUICK STOP!' : r.kind === 'tackle' || r.kind === 'catch-out' ? 'HE CAUGHT IT' : r.text;
+    const info = r.picked ? `Ran it back ${yds(r.returned)}`
+      : { incomplete: 'He never got to it', breakup: 'You knocked it away' }[r.kind] || `He gained ${yds(r.gained)}`;
+    $('rinfo').textContent = `${info}. ${good ? `+${r.points} points` : 'Stay closer and leap for the ball.'}`;
+    return;
+  }
   if (rushing()) {
     const yd = Math.abs(r.gained);
     const yards = `${yd} yard${yd === 1 ? '' : 's'}`;
@@ -605,21 +701,21 @@ function showResult() {
 
 // ---------- events ----------
 let hype = 0.1;
-const HYPE = { handoff: 0.35, throw: 0.35, catch: 0.7, broke: 0.8, touchdown: 1.2, tackle: 0.45, 'catch-out': 0.45, interception: 0.15, breakup: 0.2, incomplete: 0.12, snap: 0.22 };
+const HYPE = { handoff: 0.35, throw: 0.35, catch: 0.7, broke: 0.8, touchdown: 1.2, tackle: 0.45, 'catch-out': 0.45, steal: 1, return: 0.7, allowed: 0.12, interception: 0.15, breakup: 0.2, incomplete: 0.12, snap: 0.22 };
 function handleEvents() {
   for (const e of g.events.splice(0)) {
     audio.play(e);
     if (HYPE[e]) hype = Math.max(hype * 0.6, HYPE[e]);
-    if (e === 'catch' || e === 'interception' || e === 'breakup') keyMoment = clock;
+    if (e === 'catch' || e === 'steal' || (covering() && e === 'incomplete') || e === 'interception' || e === 'breakup') keyMoment = clock;
     if (rushing() && (e === 'broke' || (g.result && e === g.result.kind && !keyMoment))) keyMoment = clock;
-    if (e === 'catch') shake = 0.4;
-    if (e === 'tackle') shake = 1;
-    if (e === 'touchdown') popConfetti(g.wr.x - W / 2, -g.wr.y);
+    if (e === 'catch' || e === 'steal') shake = 0.4;
+    if (e === 'tackle' || (e === 'return' && g.tackler)) shake = 1;
+    if (e === 'touchdown') popConfetti(you(g).x - W / 2, -you(g).y);
     if (g.result && e === g.result.kind) showResult();
     if (e === 'gameover') {
       document.exitPointerLock();
       replay = null;
-      g.ball.held = 'wr';
+      g.ball.held = covering() ? 'cb' : 'wr';
       camReady = false;
       const record = g.score > best;
       best = Math.max(best, g.score);
@@ -627,7 +723,7 @@ function handleEvents() {
       $('hud').classList.add('hide');
       $('over').classList.remove('hide');
       $('big').textContent = g.score;
-      $('sum').textContent = `${rushing() ? `${PLAYS_PER_GAME} runs` : `${g.catches} of ${PLAYS_PER_GAME} caught`}, ${g.yards} yards, ${g.touchdowns} touchdown${g.touchdowns === 1 ? '' : 's'}.${record ? ' New best score!' : ` Best: ${best}.`}`;
+      $('sum').textContent = `${rushing() ? `${PLAYS_PER_GAME} runs` : covering() ? `${g.stops} of ${PLAYS_PER_GAME} stopped, ${g.picks} intercepted` : `${g.catches} of ${PLAYS_PER_GAME} caught`}, ${g.yards} yards${covering() ? ' allowed' : ''}, ${g.touchdowns} touchdown${g.touchdowns === 1 ? '' : 's'}${covering() ? ' scored' : ''}.${record ? ' New best score!' : ` Best: ${best}.`}`;
     }
   }
 }
@@ -638,7 +734,7 @@ function advance(real) {
   let scale = 1;
   if (g.phase === 'air') {
     const left = g.pass.T - g.pass.t;
-    if (left < 0.4 && Math.hypot(g.wr.x - g.pass.tx, g.wr.y - g.pass.ty) < 5) scale = 0.6;
+    if (left < 0.4 && Math.hypot(you(g).x - g.pass.tx, you(g).y - g.pass.ty) < 5) scale = 0.6;
   }
   const dt = real * scale;
   const n = Math.max(1, Math.ceil(dt / (1 / 60)));
@@ -659,7 +755,7 @@ function frame(real, t, draw = true) {
     dt = inGame() ? advance(real) : real;
     handleEvents();
     S = snapshot();
-    if (['route', 'air', 'handoff', 'run'].includes(g.phase) || (g.phase === 'dead' && g.deadT < 1.2)) rec.push(S);
+    if (['route', 'air', 'handoff', 'run', 'return'].includes(g.phase) || (g.phase === 'dead' && g.deadT < 1.2)) rec.push(S);
 
     const kind = g.result && g.result.kind;
     if (g.phase === 'dead' && !replay && g.deadT > 1.9 && kind !== 'incomplete' && rec.length > 10) {
@@ -689,7 +785,7 @@ function frame(real, t, draw = true) {
     else chaseCam(S, real);
     hype = damp(hype, 0.1, 0.35, real);
     audio.crowd(hype);
-    world.update(t, hype * 0.8, S.wr.x - W / 2, -S.wr.y);
+    world.update(t, hype * 0.8, you(S).x - W / 2, -you(S).y);
     if (inGame()) hud();
   } else audio.crowd(0);
 
