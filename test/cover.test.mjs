@@ -143,3 +143,27 @@ test('a dive that misses leaves you on the ground', () => {
   for (let t = 0; t < 0.4; t += DT) step(g, STILL, DT);
   assert.ok(g.cb.stun > 0);
 });
+
+// Starts an interception return with one defender ahead on the given side, then jukes.
+function jukeReturn(steer, side) {
+  const g = started();
+  g.phase = 'return';
+  g.runT = 0.1;
+  g.ball.held = 'cb';
+  g.pickY = 60;
+  Object.assign(g.cb, { x: 26, y: 60, vx: 0, vy: -8 });
+  Object.assign(g.wr, { x: 26 + side, y: 58, speed: 8 });
+  step(g, { ...steer, action: true }, DT);
+  return Math.sign(g.cb.vx);
+}
+
+test('running straight ahead, a juke goes away from the nearest defender', () => {
+  // Keys and thumbsticks can both be a hair off straight.
+  for (const x of [0, 1e-9, -1e-9, 0.1, -0.1]) {
+    for (const side of [-2, 2]) assert.equal(jukeReturn({ x, y: -1 }, side), -Math.sign(side), `x ${x}, defender at ${side}`);
+  }
+});
+
+test('steering sideways still picks the way a juke goes', () => {
+  assert.equal(jukeReturn({ x: 0.7, y: -0.7 }, 2), 1);
+});

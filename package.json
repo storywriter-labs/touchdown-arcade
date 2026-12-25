@@ -12,6 +12,7 @@
     "start": "npm run bundle && electron .",
     "test": "node --test test/*.test.mjs",
     "dist": "npm run bundle && electron-builder --win dir --x64 --publish never && node scripts/installer.mjs",
+    "web": "npm run bundle && node scripts/web.mjs",
     "icon": "node scripts/icon.mjs",
     "screenshots": "npm run bundle && node scripts/screenshots.mjs docs"
   },
