@@ -779,7 +779,8 @@ let hype = 0.1;
 const HYPE = { handoff: 0.35, throw: 0.35, catch: 0.7, broke: 0.8, touchdown: 1.2, tackle: 0.45, 'catch-out': 0.45, steal: 1, return: 0.7, allowed: 0.12, interception: 0.15, breakup: 0.2, incomplete: 0.12, snap: 0.22 };
 function finalStats() {
   if (rushing()) return [['Broken tackles', g.broken], ['Yards', g.yards], ['Touchdowns', g.touchdowns]];
-  if (covering()) return [['Stops', `${g.stops}/${PLAYS_PER_GAME}`], ['Interceptions', g.picks], ['Yards allowed', g.yards], ['TDs allowed', g.touchdowns]];
+  // For a cornerback, g.touchdowns are the ones he scores himself.
+  if (covering()) return [['Stops', `${g.stops}/${PLAYS_PER_GAME}`], ['Interceptions', g.picks], ['Yards allowed', g.yards], ['TDs allowed', g.log.filter((k) => k === 'allowed').length]];
   return [['Catches', `${g.catches}/${PLAYS_PER_GAME}`], ['Yards', g.yards], ['Touchdowns', g.touchdowns]];
 }
 function showFinal(oldBest) {
