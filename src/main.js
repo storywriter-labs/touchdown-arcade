@@ -29,7 +29,7 @@ const POSITIONS = {
   },
   cb: {
     name: 'Cornerback', stat: 'Stops', yards: 'Allowed', bestKey: 'touchdown-arcade-best-cb',
-    help: 'Start, leap, dive, juke',
+    help: 'Leap, dive, juke',
     goal: 'Stay close to the receiver, then knock the pass down or take it away.',
   },
 };
@@ -360,12 +360,17 @@ function startGame() {
   newPlayView();
 }
 $('go').onclick = $('again').onclick = startGame;
-$('change').onclick = () => {
+// Back to the title screen, from the final score or in the middle of a game.
+// A game you leave early doesn't count toward your best score.
+function mainMenu() {
+  resetGame(g);
   g.phase = 'title';
-  camReady = false;
-  $('over').classList.add('hide');
+  setPaused(false);
+  newPlayView();
+  for (const id of ['over', 'hud']) $(id).classList.add('hide');
   $('title').classList.remove('hide');
-};
+}
+$('change').onclick = $('leave').onclick = mainMenu;
 $('resume').onclick = () => { setPaused(false); lock(); };
 document.querySelectorAll('.quit').forEach((b) => { b.onclick = () => window.close(); });
 
@@ -735,7 +740,7 @@ const PROMPTS = {
   dead: 'Next play',
 };
 const COVER_PROMPTS = {
-  presnap: 'Start the play',
+  presnap: 'Get set. They can snap it any time',
   route: 'Stay close to him. Green means covered',
   air: 'Get to the ring. Leap when it turns green',
   run: 'Tackle him! Dive when you get close',
@@ -744,7 +749,7 @@ const COVER_PROMPTS = {
 };
 // What the touch button does right now
 const BUTTON = { presnap: 'HIKE', route: 'THROW', air: 'LEAP', handoff: '', run: 'JUKE', return: 'JUKE', dead: 'NEXT' };
-const COVER_BUTTON = { presnap: 'START', route: '', run: 'DIVE' };
+const COVER_BUTTON = { presnap: '', route: '', run: 'DIVE' };
 let lastPrompt = '';
 function hud() {
   const label = (covering() ? COVER_BUTTON[g.phase] : undefined) ?? BUTTON[g.phase] ?? '';
@@ -758,7 +763,9 @@ function hud() {
   const last = g.phase === 'dead' && g.play === PLAYS_PER_GAME ? 'See your final score' : (covering() ? COVER_PROMPTS : PROMPTS)[g.phase] || '';
   if (last !== lastPrompt) {
     lastPrompt = last;
-    $('prompt').innerHTML = `<kbd>${g.phase === 'handoff' || g.phase === 'return' || (covering() && g.phase === 'route') ? (TOUCH ? 'Left thumb' : 'W A S D') : TOUCH ? 'Tap' : 'Click'}</kbd>`;
+    // There's no button to show while you wait for the other team to snap the ball.
+    const waiting = covering() && g.phase === 'presnap';
+    $('prompt').innerHTML = waiting ? '' : `<kbd>${g.phase === 'handoff' || g.phase === 'return' || (covering() && g.phase === 'route') ? (TOUCH ? 'Left thumb' : 'W A S D') : TOUCH ? 'Tap' : 'Click'}</kbd>`;
     $('prompt').append(last);
   }
   $('pocket').classList.toggle('hide', g.phase !== 'route' || covering());

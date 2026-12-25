@@ -48,12 +48,12 @@ You get 10 plays, and the other team gets better each time. Each position keeps 
 
 1. **Hike** the ball and run forward to take the handoff.
 2. **Follow the arrow.** It shows where your linemen are opening a gap. They can't hold their blocks for long, so don't wait.
-3. **Juke** when a defender gets close. Time it right and he misses you.
+3. **Juke** when a defender gets close. Time it right and he usually misses you, but tacklers get wiser as the game goes on.
 4. **Run** for the end zone.
 
 ### Cornerback
 
-1. **Start the play**, then **stay close** to the receiver. The ring under him is green when he's covered and red when he's open.
+1. **Get set.** The other team decides when to snap the ball, so be ready. Then **stay close** to the receiver. The ring under him is green when he's covered and red when he's open.
 2. **Turn and run with him.** The camera turns by itself. Keys you're holding keep you going the same way until you change them.
 3. **Run to the ring** when the ball is thrown and **leap** when it turns green.
 4. **Run it back** if you intercept it. Juke anyone who gets close.
@@ -66,7 +66,7 @@ You get 10 plays, and the other team gets better each time. Each position keeps 
 | W A S D or arrow keys | Run |
 | Mouse | Look around (not as a cornerback) |
 | Click or Space | Hike, call for the ball, leap, juke, dive |
-| Esc | Pause |
+| Esc | Pause, or go back to the main menu |
 | M | Sound on or off |
 | F11 | Full screen |
 
